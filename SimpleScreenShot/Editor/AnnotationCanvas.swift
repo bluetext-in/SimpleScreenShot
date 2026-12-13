@@ -1,0 +1,358 @@
+import AppKit
+import Observation
+import SwiftUI
+
+struct AnnotationCanvas: NSViewRepresentable {
+    let document: AnnotationDocument
+    var onConfirm: (() -> Void)?
+    var onCancel: (() -> Void)?
+    var onCopy: (() -> Void)?
+
+    func makeNSView(context: Context) -> AnnotationCanvasView {
+        AnnotationCanvasView(document: document, onConfirm: onConfirm, onCancel: onCancel, onCopy: onCopy)
+    }
+
+    func updateNSView(_ view: AnnotationCanvasView, context: Context) {
+        _ = document.annotations
+        _ = document.selectedID
+        _ = document.tool
+        _ = document.cropRect
+        _ = document.zoom
+        _ = document.pan
+        view.needsDisplay = true
+    }
+}
+
+@MainActor
+final class AnnotationCanvasView: NSView {
+    private let document: AnnotationDocument
+    private let onConfirm: (() -> Void)?
+    private let onCancel: (() -> Void)?
+    private let onCopy: (() -> Void)?
+    private var start: CGPoint?
+    private var initial: [Annotation] = []
+    private var activeID: UUID?
+    private var didDrag = false
+    private var resizing = false
+    private var cropSelection: CGRect?
+
+    init(document: AnnotationDocument, onConfirm: (() -> Void)? = nil,
+         onCancel: (() -> Void)? = nil, onCopy: (() -> Void)? = nil) {
+        self.document = document
+        self.onConfirm = onConfirm
+        self.onCancel = onCancel
+        self.onCopy = onCopy
+        super.init(frame: .zero)
+        observeChanges()
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    private func observeChanges() {
+        withObservationTracking {
+            _ = document.annotations
+            _ = document.selectedID
+            _ = document.cropRect
+            _ = document.zoom
+            _ = document.pan
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.needsDisplay = true
+                self.observeChanges()
+            }
+        }
+    }
+
+    private var imageRect: CGRect {
+        let size = document.cropRect.size
+        let scale = min(bounds.width / size.width, bounds.height / size.height) * document.zoom
+        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
+        return CGRect(x: (bounds.width - fitted.width) / 2 + document.pan.x,
+                      y: (bounds.height - fitted.height) / 2 + document.pan.y,
+                      width: fitted.width, height: fitted.height)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.setFill()
+        bounds.fill()
+        let rect = imageRect
+        guard rect.width > 0, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.clip(to: rect)
+        context.translateBy(x: rect.minX, y: rect.minY)
+        context.scaleBy(x: rect.width / document.cropRect.width,
+                        y: rect.height / document.cropRect.height)
+        context.translateBy(x: -document.cropRect.minX, y: -document.cropRect.minY)
+        do {
+            try AnnotationRenderer.draw(document, skippingEffectID: didDrag ? activeID : nil)
+        } catch {
+            NSColor.systemRed.setFill()
+            NSBezierPath(rect: document.cropRect).fill()
+            let description = error.localizedDescription
+            if document.renderError != description {
+                DispatchQueue.main.async { self.document.renderError = description }
+            }
+        }
+        if let selected = document.annotations.first(where: { $0.id == document.selectedID }) {
+            let border = NSBezierPath(rect: selected.bounds.insetBy(dx: -6, dy: -6))
+            NSColor.controlAccentColor.setStroke()
+            border.lineWidth = 2 * document.cropRect.width / rect.width
+            border.setLineDash([6, 4], count: 2, phase: 0)
+            border.stroke()
+            let handle = selected.bounds
+            let size = 10 * document.cropRect.width / rect.width
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(rect: CGRect(x: handle.maxX - size / 2, y: handle.maxY - size / 2,
+                                      width: size, height: size)).fill()
+        }
+        if let cropSelection {
+            NSColor.controlAccentColor.setStroke()
+            let border = NSBezierPath(rect: cropSelection)
+            border.lineWidth = 2 * document.cropRect.width / rect.width
+            border.stroke()
+        }
+        context.restoreGState()
+    }
+
+    private func imagePoint(_ event: NSEvent, clamp: Bool = false) -> CGPoint? {
+        let point = convert(event.locationInWindow, from: nil)
+        let rect = imageRect
+        guard rect.width > 0, clamp || rect.contains(point) else { return nil }
+        let x = min(max(point.x, rect.minX), rect.maxX)
+        let y = min(max(point.y, rect.minY), rect.maxY)
+        return CGPoint(x: document.cropRect.minX + (x - rect.minX) * document.cropRect.width / rect.width,
+                       y: document.cropRect.minY + (y - rect.minY) * document.cropRect.height / rect.height)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        guard let point = imagePoint(event) else { return }
+        start = point
+        initial = document.annotations
+        didDrag = false
+        resizing = false
+        activeID = nil
+        if document.tool == .select || document.tool == .eraser {
+            if document.tool == .select,
+               let selected = document.annotations.first(where: { $0.id == document.selectedID }) {
+                let tolerance = 10 * document.cropRect.width / imageRect.width
+                if abs(point.x - selected.bounds.maxX) <= tolerance &&
+                    abs(point.y - selected.bounds.maxY) <= tolerance {
+                    activeID = selected.id
+                    resizing = true
+                    return
+                }
+            }
+            let hit = document.annotations.last { $0.bounds.insetBy(dx: -12, dy: -12).contains(point) }
+            document.selectedID = hit?.id
+            if document.tool == .eraser { document.deleteSelected() }
+            else if event.clickCount == 2, let hit, hit.tool == .text {
+                if let text = promptForText(initial: hit.text), !text.isEmpty,
+                   let index = document.annotations.firstIndex(where: { $0.id == hit.id }) {
+                    var annotations = document.annotations
+                    annotations[index].text = text
+                    document.commit(annotations)
+                }
+                start = nil
+            } else { activeID = hit?.id }
+        } else if document.tool == .crop {
+            cropSelection = CGRect(origin: point, size: .zero)
+        } else if document.tool == .text {
+            if let text = promptForText(initial: ""), !text.isEmpty {
+                let annotation = makeAnnotation(points: [point], text: text)
+                document.commit(document.annotations + [annotation])
+                document.selectedID = annotation.id
+            }
+            start = nil
+        } else {
+            let annotation = makeAnnotation(points: [point, point])
+            activeID = annotation.id
+            document.selectedID = nil
+            document.preview(initial + [annotation])
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start, let point = imagePoint(event, clamp: true) else { return }
+        if document.tool == .crop {
+            cropSelection = CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
+                                   width: abs(point.x - start.x), height: abs(point.y - start.y))
+            needsDisplay = true
+            return
+        }
+        guard let activeID,
+              let index = document.annotations.firstIndex(where: { $0.id == activeID }) else { return }
+        didDrag = true
+        var annotations = document.annotations
+        if document.tool == .select, let original = initial.first(where: { $0.id == activeID }) {
+            if resizing {
+                let bounds = original.bounds
+                let sx = max(0.05, (bounds.width + point.x - start.x) / max(bounds.width, 1))
+                let sy = max(0.05, (bounds.height + point.y - start.y) / max(bounds.height, 1))
+                annotations[index].points = original.points.map {
+                    var x = bounds.minX + ($0.x - bounds.minX) * sx
+                    var y = bounds.minY + ($0.y - bounds.minY) * sy
+                    if bounds.width == 0, bounds.height > 0 {
+                        x += ($0.y - bounds.minY) / bounds.height * max(point.x - start.x, 0)
+                    }
+                    if bounds.height == 0, bounds.width > 0 {
+                        y += ($0.x - bounds.minX) / bounds.width * max(point.y - start.y, 0)
+                    }
+                    return CGPoint(x: x, y: y)
+                }
+                if original.tool == .text { annotations[index].fontSize = max(1, original.fontSize * sy) }
+            } else {
+                var dx = point.x - start.x
+                var dy = point.y - start.y
+                if original.tool == .blur || original.tool == .pixelate {
+                    dx = min(max(dx, -original.bounds.minX),
+                             CGFloat(document.screenshot.pixelWidth) - original.bounds.maxX)
+                    dy = min(max(dy, -original.bounds.minY),
+                             CGFloat(document.screenshot.pixelHeight) - original.bounds.maxY)
+                }
+                annotations[index].points = original.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
+            }
+        } else if document.tool == .pencil || document.tool == .highlighter {
+            annotations[index].points.append(point)
+        } else {
+            annotations[index].points = [start, point]
+        }
+        document.preview(annotations, markDirty: true)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if document.tool == .crop {
+            if let cropSelection, cropSelection.width >= 2, cropSelection.height >= 2 {
+                document.crop(to: cropSelection)
+            } else {
+                NSSound.beep()
+            }
+            cropSelection = nil
+            start = nil
+            needsDisplay = true
+            return
+        }
+        guard start != nil, activeID != nil else { start = nil; return }
+        if didDrag {
+            if let current = document.annotations.first(where: { $0.id == activeID }),
+               (current.tool == .blur || current.tool == .pixelate),
+               (current.bounds.width < 2 || current.bounds.height < 2) {
+                document.preview(initial)
+                NSSound.beep()
+            } else {
+                document.commit(document.annotations, previous: initial)
+            }
+        } else if document.tool != .select {
+            document.preview(initial)
+        }
+        self.activeID = nil
+        start = nil
+        didDrag = false
+        needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard document.zoom > 1 else { return }
+        let rect = imageRect
+        let maxX = max(0, (rect.width - bounds.width) / 2)
+        let maxY = max(0, (rect.height - bounds.height) / 2)
+        document.pan = CGPoint(x: min(max(document.pan.x + event.scrollingDeltaX, -maxX), maxX),
+                               y: min(max(document.pan.y - event.scrollingDeltaY, -maxY), maxY))
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.command), !flags.contains(.option), !flags.contains(.control), event.keyCode == 6 {
+            if flags.contains(.shift) { document.redo() } else { document.undo() }
+        } else if flags.intersection([.command, .shift, .option, .control]) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "c", let onCopy {
+            onCopy()
+        } else if flags.isEmpty, (event.keyCode == 36 || event.keyCode == 76), let onConfirm {
+            onConfirm()
+        } else if flags.isEmpty, event.keyCode == 53, let onCancel {
+            onCancel()
+        } else if event.keyCode == 51 || event.keyCode == 117 {
+            document.deleteSelected()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    private func makeAnnotation(points: [CGPoint], text: String = "") -> Annotation {
+        Annotation(id: UUID(), tool: document.tool, points: points, color: document.color,
+                   thickness: document.thickness, fontSize: document.fontSize, text: text)
+    }
+
+    private func promptForText(initial: String) -> String? {
+        let alert = NSAlert()
+        if window?.level == .screenSaver { alert.window.level = .screenSaver }
+        alert.messageText = "Text Annotation"
+        alert.informativeText = "Enter the text to add to the screenshot."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = initial
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+    }
+}
+
+@MainActor
+enum AnnotationRenderer {
+    static func draw(_ document: AnnotationDocument, skippingEffectID: UUID? = nil) throws {
+        let image = document.screenshot.image
+        let size = CGSize(width: image.width, height: image.height)
+        NSImage(cgImage: image, size: size)
+            .draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .copy,
+                  fraction: 1, respectFlipped: true, hints: nil)
+        for annotation in document.annotations {
+            guard let first = annotation.points.first, let last = annotation.points.last else { continue }
+            if annotation.tool == .blur || annotation.tool == .pixelate {
+                if annotation.id == skippingEffectID {
+                    NSColor.controlAccentColor.setStroke()
+                    NSBezierPath(rect: annotation.bounds).stroke()
+                } else {
+                    let effect = try document.effectImage(for: annotation)
+                    let rect = annotation.bounds.standardized.integral
+                        .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+                    NSImage(cgImage: effect, size: rect.size)
+                        .draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
+                              respectFlipped: true, hints: nil)
+                }
+                continue
+            }
+            if annotation.tool == .text {
+                (annotation.text as NSString).draw(at: first, withAttributes: [
+                    .font: NSFont.systemFont(ofSize: annotation.fontSize),
+                    .foregroundColor: annotation.color
+                ])
+                continue
+            }
+            let path: NSBezierPath
+            switch annotation.tool {
+            case .rectangle: path = NSBezierPath(rect: annotation.bounds)
+            case .ellipse: path = NSBezierPath(ovalIn: annotation.bounds)
+            default:
+                path = NSBezierPath()
+                path.move(to: first)
+                for point in annotation.points.dropFirst() { path.line(to: point) }
+                if annotation.tool == .arrow {
+                    let angle = atan2(last.y - first.y, last.x - first.x)
+                    let length = max(14, annotation.thickness * 4)
+                    path.move(to: CGPoint(x: last.x - length * cos(angle - .pi / 6),
+                                          y: last.y - length * sin(angle - .pi / 6)))
+                    path.line(to: last)
+                    path.line(to: CGPoint(x: last.x - length * cos(angle + .pi / 6),
+                                          y: last.y - length * sin(angle + .pi / 6)))
+                }
+            }
+            path.lineWidth = annotation.tool == .highlighter ? annotation.thickness * 4 : annotation.thickness
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            (annotation.tool == .highlighter ? annotation.color.withAlphaComponent(0.3) : annotation.color).setStroke()
+            path.stroke()
+        }
+    }
+}
