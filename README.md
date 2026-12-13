@@ -56,3 +56,13 @@ An original app icon is included. Publishing still requires the owner's Apple De
 - Category: Productivity
 
 The privacy and marketing URLs were reachable in a non-interactive HTTP check. App Store Connect still requires a public support webpage or a valid support URL; the supplied support email and phone are included in the app but do not replace Apple's Support URL field.
+
+## Support BlueTEXT
+
+- Ko-fi: https://ko-fi.com/bluetextin
+- BlueTEXT support: https://bluetextin.stck.me
+- GitHub: https://github.com/bluetext-in
+- Email: codeon@bluetext.in
+- UPI: Bluetext.in@UPI
+
+The Patreon URL provided for this project returned 404 and is not advertised. The supplied Buy Me a Coffee URL returned HTTP 403 during automated verification, so it is not listed until confirmed working by the publisher.

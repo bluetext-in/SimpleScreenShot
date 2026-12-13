@@ -228,6 +228,60 @@ struct SettingsView: View {
             }
             .padding()
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
+
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Support BlueTEXT", systemImage: "heart")
+                    .font(.title3.bold())
+                Text("SimpleScreenShot is free and offline. Donations help support development and new releases.")
+                    .foregroundStyle(.secondary)
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                    GridRow {
+                        Button("Ko-fi") {
+                            openPublishingURL("https://ko-fi.com/bluetextin")
+                        }
+                        Text("Verified")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Button("BlueTEXT Support") {
+                            openPublishingURL("https://bluetextin.stck.me")
+                        }
+                        Text("Verified")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Button("GitHub") {
+                            openPublishingURL("https://github.com/bluetext-in")
+                        }
+                        Text("Code and releases")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Button("Email") {
+                            openPublishingURL("mailto:codeon@bluetext.in")
+                        }
+                        Text("codeon@bluetext.in")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Button("UPI") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("Bluetext.in@UPI", forType: .string)
+                            privacyError = "UPI ID copied: Bluetext.in@UPI"
+                        }
+                        Text("Bluetext.in@UPI")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Text("Patreon, and any Buy Me a Coffee link that returns an automated block or error, are not advertised in the app until they are confirmed working.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let privacyError { Text(privacyError).foregroundStyle(.secondary) }
+                Spacer()
+            }
+            .padding()
+            .tabItem { Label("Support", systemImage: "heart") }
         }
         .frame(width: 620, height: 440)
         .confirmationDialog("Delete all app-managed history images?", isPresented: $confirmClear) {
