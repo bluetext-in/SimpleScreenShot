@@ -16,17 +16,22 @@ struct ScreenshotEditorView: View {
                 Text(document.screenshot.source).font(.headline)
                 Spacer()
                 Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }
+                    .help("Undo the last change (⌘Z)")
                     .keyboardShortcut("z", modifiers: .command)
                     .disabled(!document.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }
+                    .help("Redo the change you undid (⇧⌘Z)")
                     .keyboardShortcut("z", modifiers: [.command, .shift])
                     .disabled(!document.canRedo)
                 Button("Copy", systemImage: "doc.on.doc") { copy() }
+                    .help("Copy the image with its annotations to the clipboard (⌘C)")
                     .keyboardShortcut("c", modifiers: .command)
                 Button("Save", systemImage: "square.and.arrow.down") { Task { await save() } }
+                    .help("Save the image as a file (⌘S)")
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(isSaving)
                 Button("Done") { dismiss() }
+                    .help("Close the editor")
             }
             .padding(12)
             Divider()
@@ -39,13 +44,10 @@ struct ScreenshotEditorView: View {
                                 Button {
                                     document.tool = tool
                                 } label: {
-                                    Image(systemName: tool.symbol)
-                                        .frame(width: 34, height: 32)
-                                        .background(document.tool == tool ? Color.accentColor.opacity(0.20) : Color.primary.opacity(0.06),
-                                                    in: RoundedRectangle(cornerRadius: 7))
+                                    ToolIconLabel(symbol: tool.symbol, caption: tool.caption, selected: document.tool == tool, width: 48)
                                 }
                                 .buttonStyle(.plain)
-                                .help(tool.title)
+                                .help(tool.hint)
                                 .accessibilityLabel(tool.title)
                             }
                         }
@@ -54,31 +56,28 @@ struct ScreenshotEditorView: View {
                     Button {
                         pickScreenColor()
                     } label: {
-                        Image(systemName: "eyedropper").frame(width: 34, height: 32)
-                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                        ToolIconLabel(symbol: "eyedropper", caption: "Color", width: 48)
                     }
                     .buttonStyle(.plain)
-                    .help("Pick a color from anywhere on screen. It becomes the annotation color and its hex value is copied.")
+                    .help("Color picker: click, then click any pixel on screen. It becomes the annotation color and its hex value is copied.")
                     .accessibilityLabel("Pick color")
                     Button {
                         showText.toggle()
                         if showText { Task { await recognize() } }
                     } label: {
-                        Image(systemName: "text.viewfinder").frame(width: 34, height: 32)
-                            .background(showText ? Color.accentColor.opacity(0.20) : Color.primary.opacity(0.06),
-                                        in: RoundedRectangle(cornerRadius: 7))
+                        ToolIconLabel(symbol: "text.viewfinder", caption: "OCR", selected: showText, width: 48)
                     }
                     .buttonStyle(.plain)
-                    .help("Show the text found in this screenshot (on-device OCR)")
+                    .help("OCR: show the text found in this screenshot so you can copy it")
                     .accessibilityLabel("Recognize text")
                     ColorPicker("Color", selection: Binding(
                         get: { Color(nsColor: document.color) },
                         set: { document.color = NSColor($0) }
                     ), supportsOpacity: false)
                     .labelsHidden()
-                    .help("Annotation color")
+                    .help("Annotation color: click to choose any color")
                 }
-                .frame(height: 48)
+                .frame(height: 52)
                 .padding(.horizontal, 10)
                 Divider()
                 if showText { textPanel; Divider() }
@@ -94,16 +93,16 @@ struct ScreenshotEditorView: View {
                 Button("Zoom Out", systemImage: "minus.magnifyingglass") {
                     document.zoom = max(1, document.zoom / 1.25)
                     document.pan = .zero
-                }.labelStyle(.iconOnly)
+                }.labelStyle(.iconOnly).help("Zoom out")
                 Text("\(Int(document.zoom * 100))%")
                 Button("Zoom In", systemImage: "plus.magnifyingglass") {
                     document.zoom = min(8, document.zoom * 1.25)
-                }.labelStyle(.iconOnly)
+                }.labelStyle(.iconOnly).help("Zoom in")
                 Button("Fit") { document.zoom = 1; document.pan = .zero }
                     .help("Fit the image to the window. Scroll to pan when zoomed in.")
-                Text("Stroke")
+                Text("Stroke").help("Line thickness")
                 Slider(value: $document.thickness, in: 1...20).frame(width: 100)
-                Text("Text size")
+                Text("Text size").help("Text size for the Text tool")
                 Slider(value: $document.fontSize, in: 10...100).frame(width: 100)
             }
             .font(.caption)

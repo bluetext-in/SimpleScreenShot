@@ -212,10 +212,10 @@ final class SelectionOverlayView: NSView {
             copy: { [weak self] in self?.copySelection() },
             capture: { [weak self] in self?.completeSelection() },
             cancel: { [weak self] in self?.completion(nil, nil) },
-            textPanelChanged: { [weak self] shown in self?.setToolbarHeight(shown ? 262 : 142) }
+            textPanelChanged: { [weak self] shown in self?.setToolbarHeight(shown ? 276 : 156) }
         ))
-        let width = min(CGFloat(580), max(0, bounds.width - 8))
-        let height: CGFloat = 142
+        let width = min(CGFloat(700), max(0, bounds.width - 8))
+        let height: CGFloat = 156
         let x = min(max(selection.maxX - width, 4), max(4, bounds.width - width - 4))
         let y = selection.maxY + height + 8 <= bounds.height ? selection.maxY + 8 : max(4, selection.minY - height - 8)
         toolbar.frame = CGRect(x: x, y: y, width: width, height: height)

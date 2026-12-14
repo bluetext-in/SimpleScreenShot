@@ -6,6 +6,40 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
     case select, arrow, line, rectangle, ellipse, pencil, highlighter, text, blur, pixelate, eraser, crop
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+    /// Short label shown under the tool icon.
+    var caption: String {
+        switch self {
+        case .select: "Select"
+        case .arrow: "Arrow"
+        case .line: "Line"
+        case .rectangle: "Box"
+        case .ellipse: "Oval"
+        case .pencil: "Pen"
+        case .highlighter: "Marker"
+        case .text: "Text"
+        case .blur: "Blur"
+        case .pixelate: "Pixelate"
+        case .eraser: "Erase"
+        case .crop: "Crop"
+        }
+    }
+    /// Longer description shown as a tooltip.
+    var hint: String {
+        switch self {
+        case .select: "Select: click an annotation to move, resize or delete it"
+        case .arrow: "Arrow: drag to draw an arrow"
+        case .line: "Line: drag to draw a straight line"
+        case .rectangle: "Box: drag to draw a rectangle"
+        case .ellipse: "Oval: drag to draw an ellipse"
+        case .pencil: "Pen: draw freehand"
+        case .highlighter: "Marker: highlight an area with a translucent stroke"
+        case .text: "Text: click to add a text label"
+        case .blur: "Blur: drag over private information to blur it"
+        case .pixelate: "Pixelate: drag over private information to pixelate it"
+        case .eraser: "Erase: click an annotation to remove it"
+        case .crop: "Crop: drag to keep only part of the image"
+        }
+    }
     var symbol: String {
         switch self {
         case .select: "cursorarrow"

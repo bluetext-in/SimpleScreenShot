@@ -23,13 +23,10 @@ struct RegionAnnotationToolbar: View {
                             beginEditing()
                             document.tool = tool
                         } label: {
-                            Image(systemName: tool.symbol)
-                                .frame(width: 32, height: 28)
-                                .background(document.tool == tool ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.07),
-                                            in: RoundedRectangle(cornerRadius: 5))
+                            ToolIconLabel(symbol: tool.symbol, caption: tool.caption, selected: document.tool == tool)
                         }
                         .buttonStyle(.plain)
-                        .help(tool.title)
+                        .help(tool.hint)
                         .accessibilityLabel(tool.title)
                     }
                     Divider().frame(height: 20)
@@ -42,12 +39,10 @@ struct RegionAnnotationToolbar: View {
                             note = "Picked \(hex) (copied)"
                         }
                     } label: {
-                        Image(systemName: "eyedropper")
-                            .frame(width: 32, height: 28)
-                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                        ToolIconLabel(symbol: "eyedropper", caption: "Color")
                     }
                     .buttonStyle(.plain)
-                    .help("Color picker: sample any color on screen and copy its hex value")
+                    .help("Color picker: click, then click any pixel on screen to use that color and copy its hex value")
                     .accessibilityLabel("Color picker")
                     Button {
                         beginEditing()
@@ -55,13 +50,10 @@ struct RegionAnnotationToolbar: View {
                         textPanelChanged(showText)
                         if showText { Task { await recognize() } }
                     } label: {
-                        Image(systemName: "text.viewfinder")
-                            .frame(width: 32, height: 28)
-                            .background(showText ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.07),
-                                        in: RoundedRectangle(cornerRadius: 5))
+                        ToolIconLabel(symbol: "text.viewfinder", caption: "OCR", selected: showText)
                     }
                     .buttonStyle(.plain)
-                    .help("Text recognition (OCR): show the text in the selected area")
+                    .help("OCR: read the text in the selected area so you can copy it")
                     .accessibilityLabel("Text recognition")
                 }
             }
@@ -75,17 +67,20 @@ struct RegionAnnotationToolbar: View {
                                 .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
                         }
                         .buttonStyle(.plain)
+                        .help("\(colorNames[index]) annotation color")
                         .accessibilityLabel("\(colorNames[index]) annotation color")
                     }
-                    Text("Stroke").font(.caption)
+                    Text("Stroke").font(.caption).help("Line thickness")
                     Slider(value: $document.thickness, in: 1...20).frame(width: 65)
-                    Text("Text").font(.caption)
+                    Text("Text").font(.caption).help("Text size for the Text tool")
                     Slider(value: $document.fontSize, in: 10...100).frame(width: 65)
                     Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }
                         .labelStyle(.iconOnly).disabled(!document.canUndo)
+                        .help("Undo the last change (⌘Z)")
                         .keyboardShortcut("z", modifiers: .command)
                     Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }
                         .labelStyle(.iconOnly).disabled(!document.canRedo)
+                        .help("Redo (⇧⌘Z)")
                         .keyboardShortcut("z", modifiers: [.command, .shift])
                 }
                 .fixedSize(horizontal: true, vertical: false)
