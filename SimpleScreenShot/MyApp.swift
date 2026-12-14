@@ -37,5 +37,6 @@ struct MyApp: App {
             SettingsView()
                 .environment(appState)
         }
+        .windowResizability(.contentMinSize)
     }
 }

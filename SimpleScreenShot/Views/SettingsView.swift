@@ -31,287 +31,286 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Form {
-                Toggle("Launch at login", isOn: Binding(
-                    get: { loginEnabled },
-                    set: { enabled in
-                        do {
-                            if enabled { try SMAppService.mainApp.register() }
-                            else { try SMAppService.mainApp.unregister() }
-                            loginEnabled = SMAppService.mainApp.status == .enabled
-                            if enabled && !loginEnabled {
-                                loginError = "Enable SimpleScreenShot in System Settings › General › Login Items."
-                            } else {
-                                loginError = nil
+            tab("General", symbol: "gearshape") {
+                Section {
+                    Toggle("Launch at login", isOn: Binding(
+                        get: { loginEnabled },
+                        set: { enabled in
+                            do {
+                                if enabled { try SMAppService.mainApp.register() }
+                                else { try SMAppService.mainApp.unregister() }
+                                loginEnabled = SMAppService.mainApp.status == .enabled
+                                if enabled && !loginEnabled {
+                                    loginError = "Enable SimpleScreenShot in System Settings › General › Login Items."
+                                } else {
+                                    loginError = nil
+                                }
+                            } catch {
+                                loginEnabled = SMAppService.mainApp.status == .enabled
+                                loginError = error.localizedDescription
                             }
-                        } catch {
-                            loginEnabled = SMAppService.mainApp.status == .enabled
-                            loginError = error.localizedDescription
                         }
+                    ))
+                    note("Keeps SimpleScreenShot running so the menu bar and global shortcuts work after you sign in.")
+                    Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
+                    Picker("Default capture mode", selection: $defaultCaptureMode) {
+                        Text("Region").tag("region")
+                        Text("Full Screen").tag("fullScreen")
+                        Text("Selected Window").tag("window")
                     }
-                ))
-                Text("Launch at login keeps SimpleScreenShot running so menu-bar and global shortcuts remain available after sign-in.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
-                Toggle("Check for updates automatically", isOn: $checkForUpdates)
-                HStack {
-                    Button("Check Now") {
-                        Task { await state.updates.check(manual: true) }
-                    }
-                    .disabled(state.updates.isChecking)
-                    if let message = state.updates.statusMessage {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let update = state.updates.availableUpdate {
-                        Button("View Release") { NSWorkspace.shared.open(update.url) }
-                    }
+                    if let loginError { errorText(loginError) }
                 }
-                Text("Update checks only read the latest version number from GitHub. Nothing is downloaded or installed automatically.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Picker("Default capture mode", selection: $defaultCaptureMode) {
-                    Text("Region").tag("region")
-                    Text("Full Screen").tag("fullScreen")
-                    Text("Selected Window").tag("window")
-                }
-                if let loginError { Text(loginError).foregroundStyle(.red) }
-            }
-            .padding()
-            .tabItem { Label("General", systemImage: "gearshape") }
-
-            Form {
-                Toggle("Show selection dimensions", isOn: $showDimensions)
-                ColorPicker("Selection border", selection: Binding(
-                    get: { Color(red: selectionRed, green: selectionGreen, blue: selectionBlue) },
-                    set: { color in
-                        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
-                        selectionRed = rgb.redComponent
-                        selectionGreen = rgb.greenComponent
-                        selectionBlue = rgb.blueComponent
-                    }
-                ), supportsOpacity: false)
-                Picker("After capture", selection: $captureBehavior) {
-                    Text("Open Editor").tag("edit")
-                    Text("Copy Immediately").tag("copy")
-                    Text("Show Save Dialog").tag("save")
-                }
-            }
-            .padding()
-            .tabItem { Label("Capture", systemImage: "viewfinder") }
-
-            Form {
-                ColorPicker("Default annotation color", selection: Binding(
-                    get: { Color(red: red, green: green, blue: blue) },
-                    set: { color in
-                        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
-                        red = rgb.redComponent
-                        green = rgb.greenComponent
-                        blue = rgb.blueComponent
-                    }
-                ), supportsOpacity: false)
-                HStack {
-                    Text("Line thickness")
-                    Slider(value: $thickness, in: 1...20)
-                    Text(thickness.formatted(.number.precision(.fractionLength(0))))
-                }
-                HStack {
-                    Text("Font size")
-                    Slider(value: $fontSize, in: 10...100)
-                    Text(fontSize.formatted(.number.precision(.fractionLength(0))))
-                }
-                Text("These defaults apply to new screenshots.")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .tabItem { Label("Editor", systemImage: "pencil.tip") }
-
-            Form {
-                Picker("Default format", selection: $imageFormat) {
-                    Text("PNG").tag("PNG")
-                    Text("JPEG").tag("JPEG")
-                    Text("PDF").tag("PDF")
-                }
-                HStack {
-                    Text("JPEG quality")
-                    Slider(value: $jpegQuality, in: 0.1...1)
-                    Text(jpegQuality.formatted(.percent.precision(.fractionLength(0))))
-                }
-                Picker("Filename format", selection: $filenameFormat) {
-                    Text("Date and time").tag("timestamp")
-                    Text("Compact date and time").tag("compact")
-                    Text("Date only").tag("dateOnly")
-                }
-                HStack {
-                    Text("Default folder")
-                    Text(saveFolderName ?? "System default").lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Choose…") {
-                        do {
-                            if try SaveLocationService.chooseFolder() {
-                                saveFolderName = SaveLocationService.folderName
+                Section("Updates") {
+                    Toggle("Check for updates automatically", isOn: $checkForUpdates)
+                    LabeledContent("Latest version") {
+                        HStack {
+                            if let message = state.updates.statusMessage {
+                                Text(message).foregroundStyle(.secondary)
                             }
-                            folderError = nil
-                        } catch { folderError = error.localizedDescription }
-                    }
-                    if saveFolderName != nil {
-                        Button("Reset") {
-                            SaveLocationService.clearFolder()
-                            saveFolderName = nil
-                            folderError = nil
+                            if let update = state.updates.availableUpdate {
+                                Button("View Release") { NSWorkspace.shared.open(update.url) }
+                            }
+                            Button("Check Now") {
+                                Task { await state.updates.check(manual: true) }
+                            }
+                            .disabled(state.updates.isChecking)
                         }
                     }
+                    note("Update checks only read the latest version number from GitHub. Nothing is downloaded or installed automatically.")
                 }
-                if let folderError { Text(folderError).foregroundStyle(.red) }
             }
-            .padding()
-            .tabItem { Label("Saving", systemImage: "square.and.arrow.down") }
 
-            Form {
-                Toggle("Keep local screenshot history", isOn: $historyEnabled)
-                Stepper("Maximum screenshots: \(historyLimit)", value: $historyLimit, in: 1...1000)
-                    .disabled(!historyEnabled)
-                Text("History stores original captures in the app's local Application Support folder. The limit is applied when a capture is added.")
-                    .foregroundStyle(.secondary)
-                Button("Clear History…") { confirmClear = true }
-                    .disabled(state.history.entries.isEmpty)
-                if let error = state.history.errorMessage {
-                    Text(error).foregroundStyle(.red)
-                }
-                Divider()
-                Toggle("Record clipboard history", isOn: Binding(
-                    get: { state.clipboardHistory.isEnabled },
-                    set: { state.clipboardHistory.setEnabled($0) }
-                ))
-                if state.clipboardHistory.needsOnboarding {
-                    Text("Complete the welcome guide before clipboard recording starts.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Text("Clipboard recording is optional and may save sensitive content locally until you delete it. Some formats and items marked confidential or temporary are skipped.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Open Clipboard History") { openWindow(id: "clipboardHistory") }
-                if let error = state.clipboardHistory.errorMessage {
-                    Text(error).foregroundStyle(.red)
+            tab("Capture", symbol: "viewfinder") {
+                Section {
+                    Toggle("Show selection dimensions", isOn: $showDimensions)
+                    ColorPicker("Selection border", selection: Binding(
+                        get: { Color(red: selectionRed, green: selectionGreen, blue: selectionBlue) },
+                        set: { color in
+                            guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+                            selectionRed = rgb.redComponent
+                            selectionGreen = rgb.greenComponent
+                            selectionBlue = rgb.blueComponent
+                        }
+                    ), supportsOpacity: false)
+                    Picker("After capture", selection: $captureBehavior) {
+                        Text("Open Editor").tag("edit")
+                        Text("Copy Immediately").tag("copy")
+                        Text("Show Save Dialog").tag("save")
+                    }
                 }
             }
-            .padding()
-            .tabItem { Label("History", systemImage: "clock") }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Shortcuts are disabled until you assign them. macOS shortcut conflicts are rejected.")
-                ForEach(ShortcutAction.allCases) { action in
-                    HStack {
-                        Text(action.title).frame(width: 220, alignment: .leading)
-                        ShortcutRecorder(action: action, manager: state.shortcuts)
-                            .frame(width: 160, height: 26)
-                        Button("Clear") { state.shortcuts.clear(action) }
-                            .disabled(state.shortcuts.bindings[action] == nil)
-                    }
+            tab("Editor", symbol: "pencil.tip") {
+                Section("Annotation defaults") {
+                    ColorPicker("Color", selection: Binding(
+                        get: { Color(red: red, green: green, blue: blue) },
+                        set: { color in
+                            guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+                            red = rgb.redComponent
+                            green = rgb.greenComponent
+                            blue = rgb.blueComponent
+                        }
+                    ), supportsOpacity: false)
+                    sliderRow("Line thickness", value: $thickness, range: 1...20,
+                              display: thickness.formatted(.number.precision(.fractionLength(0))))
+                    sliderRow("Font size", value: $fontSize, range: 10...100,
+                              display: fontSize.formatted(.number.precision(.fractionLength(0))))
+                    note("These defaults apply to new screenshots.")
                 }
-                Text("These shortcuts work while SimpleScreenShot is running. To launch a capture when it is closed, add a keyboard shortcut to a SimpleScreenShot action in Apple's Shortcuts app. Other apps may also respond to the same shortcut.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let error = state.shortcuts.errorMessage {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                }
-                Spacer()
             }
-            .padding()
-            .tabItem { Label("Shortcuts", systemImage: "keyboard") }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Screen Recording access is needed to capture the screen. macOS controls this permission.")
-                Text("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network request is the optional update check, which asks GitHub (api.github.com) for the latest release version; GitHub sees your IP address like any web request. Turn it off in General.")
-                HStack {
-                    Button("Privacy Policy") {
-                        openPublishingURL("https://bluetext.in/assets/nav/privacy")
+            tab("Saving", symbol: "square.and.arrow.down") {
+                Section("Format") {
+                    Picker("Default format", selection: $imageFormat) {
+                        Text("PNG").tag("PNG")
+                        Text("JPEG").tag("JPEG")
+                        Text("PDF").tag("PDF")
                     }
-                    Button("Marketing") {
-                        openPublishingURL("https://bluetext.in/assets/nav/marketing")
-                    }
-                    Button("Email Support") {
-                        openPublishingURL("mailto:admin@bluetext.in")
-                    }
-                }
-                Text("Support: admin@bluetext.in")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button("Open Screen Recording Settings") {
-                    if !PermissionManager.openScreenRecordingSettings() {
-                        privacyError = "Could not open System Settings. Open Privacy & Security › Screen & System Audio Recording manually."
+                    sliderRow("JPEG quality", value: $jpegQuality, range: 0.1...1,
+                              display: jpegQuality.formatted(.percent.precision(.fractionLength(0))))
+                    Picker("Filename format", selection: $filenameFormat) {
+                        Text("Date and time").tag("timestamp")
+                        Text("Compact date and time").tag("compact")
+                        Text("Date only").tag("dateOnly")
                     }
                 }
-                if let privacyError { Text(privacyError).foregroundStyle(.red) }
-                Spacer()
+                Section("Location") {
+                    LabeledContent("Default folder") {
+                        HStack {
+                            Text(saveFolderName ?? "System default")
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Button("Choose…") {
+                                do {
+                                    if try SaveLocationService.chooseFolder() {
+                                        saveFolderName = SaveLocationService.folderName
+                                    }
+                                    folderError = nil
+                                } catch { folderError = error.localizedDescription }
+                            }
+                            if saveFolderName != nil {
+                                Button("Reset") {
+                                    SaveLocationService.clearFolder()
+                                    saveFolderName = nil
+                                    folderError = nil
+                                }
+                            }
+                        }
+                    }
+                    if let folderError { errorText(folderError) }
+                }
             }
-            .padding()
-            .tabItem { Label("Privacy", systemImage: "hand.raised") }
 
-            VStack(alignment: .leading, spacing: 14) {
-                Label("Support BlueTEXT", systemImage: "heart")
-                    .font(.title3.bold())
-                Text("SimpleScreenShot is free and works fully offline. Donations help support development and new releases.")
-                    .foregroundStyle(.secondary)
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                    GridRow {
-                        Button("Ko-fi") {
-                            openPublishingURL("https://ko-fi.com/bluetextin")
-                        }
-                        Text("Verified")
-                            .font(.caption).foregroundStyle(.secondary)
+            tab("History", symbol: "clock") {
+                Section("Screenshot history") {
+                    Toggle("Keep local screenshot history", isOn: $historyEnabled)
+                    Stepper("Maximum screenshots: \(historyLimit)", value: $historyLimit, in: 1...1000)
+                        .disabled(!historyEnabled)
+                    note("History stores original captures in the app's local Application Support folder. The limit is applied when a capture is added.")
+                    Button("Clear History…") { confirmClear = true }
+                        .disabled(state.history.entries.isEmpty)
+                    if let error = state.history.errorMessage { errorText(error) }
+                }
+                Section("Clipboard history") {
+                    Toggle("Record clipboard history", isOn: Binding(
+                        get: { state.clipboardHistory.isEnabled },
+                        set: { state.clipboardHistory.setEnabled($0) }
+                    ))
+                    if state.clipboardHistory.needsOnboarding {
+                        note("Complete the welcome guide before clipboard recording starts.")
                     }
-                    GridRow {
-                        Button("Razorpay (UPI, cards)") {
-                            openPublishingURL("https://razorpay.me/@bluetext")
+                    note("Clipboard recording is optional and may save sensitive content locally until you delete it. Some formats and items marked confidential or temporary are skipped.")
+                    Button("Open Clipboard History") { openWindow(id: "clipboardHistory") }
+                    if let error = state.clipboardHistory.errorMessage { errorText(error) }
+                }
+            }
+
+            tab("Shortcuts", symbol: "keyboard") {
+                Section {
+                    ForEach(ShortcutAction.allCases) { action in
+                        LabeledContent(action.title) {
+                            HStack {
+                                ShortcutRecorder(action: action, manager: state.shortcuts)
+                                    .frame(width: 160, height: 26)
+                                Button("Clear") { state.shortcuts.clear(action) }
+                                    .disabled(state.shortcuts.bindings[action] == nil)
+                            }
                         }
-                        Text("Opens in your browser")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    GridRow {
-                        Button("BlueTEXT Support") {
-                            openPublishingURL("https://bluetextin.stck.me")
+                    if let error = state.shortcuts.errorMessage { errorText(error) }
+                } header: {
+                    Text("Shortcuts are disabled until you assign them. macOS shortcut conflicts are rejected.")
+                        .textCase(nil)
+                } footer: {
+                    Text("These shortcuts work while SimpleScreenShot is running. To launch a capture when it is closed, add a keyboard shortcut to a SimpleScreenShot action in Apple's Shortcuts app. Other apps may also respond to the same shortcut.")
+                }
+            }
+
+            tab("Privacy", symbol: "hand.raised") {
+                Section("Permission") {
+                    note("Screen Recording access is needed to capture the screen. macOS controls this permission.")
+                    Button("Open Screen Recording Settings") {
+                        if !PermissionManager.openScreenRecordingSettings() {
+                            privacyError = "Could not open System Settings. Open Privacy & Security › Screen & System Audio Recording manually."
                         }
-                        Text("Verified")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    GridRow {
-                        Button("GitHub") {
-                            openPublishingURL("https://github.com/bluetext-in")
-                        }
-                        Text("Code and releases")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if let privacyError { errorText(privacyError) }
+                }
+                Section("Your data") {
+                    note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network request is the optional update check, which asks GitHub (api.github.com) for the latest release version; GitHub sees your IP address like any web request. Turn it off in General.")
+                }
+                Section("Links") {
+                    LabeledContent("Privacy policy") {
+                        Button("Open") { openPublishingURL("https://bluetext.in/assets/nav/privacy") }
                     }
-                    GridRow {
-                        Button("Email") {
-                            openPublishingURL("mailto:codeon@bluetext.in")
-                        }
-                        Text("codeon@bluetext.in")
-                            .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("Website") {
+                        Button("Open") { openPublishingURL("https://bluetext.in/assets/nav/marketing") }
                     }
-                    GridRow {
-                        Button("UPI") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString("Bluetext.in@UPI", forType: .string)
-                            privacyError = "UPI ID copied: Bluetext.in@UPI"
-                        }
-                        Text("Bluetext.in@UPI")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                    LabeledContent("Support") {
+                        Button("admin@bluetext.in") { openPublishingURL("mailto:admin@bluetext.in") }
                     }
                 }
-                Text("Patreon, and any Buy Me a Coffee link that returns an automated block or error, are not advertised in the app until they are confirmed working.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if let privacyError { Text(privacyError).foregroundStyle(.secondary) }
-                Spacer()
             }
-            .padding()
-            .tabItem { Label("Support", systemImage: "heart") }
+
+            tab("Support", symbol: "heart") {
+                Section {
+                    note("SimpleScreenShot is free and works fully offline. Donations help support development and new releases.")
+                    LabeledContent("Ko-fi") {
+                        Button("Open") { openPublishingURL("https://ko-fi.com/bluetextin") }
+                    }
+                    LabeledContent("Razorpay (UPI, cards)") {
+                        Button("Open") { openPublishingURL("https://razorpay.me/@bluetext") }
+                    }
+                    LabeledContent("BlueTEXT Support") {
+                        Button("Open") { openPublishingURL("https://bluetextin.stck.me") }
+                    }
+                    LabeledContent("UPI") {
+                        HStack {
+                            Text("Bluetext.in@UPI").foregroundStyle(.secondary).textSelection(.enabled)
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString("Bluetext.in@UPI", forType: .string)
+                                privacyError = "UPI ID copied: Bluetext.in@UPI"
+                            }
+                        }
+                    }
+                    if let privacyError { note(privacyError) }
+                } header: {
+                    Label("Support BlueTEXT", systemImage: "heart.fill")
+                        .font(.headline)
+                        .textCase(nil)
+                }
+                Section("Project") {
+                    LabeledContent("GitHub") {
+                        Button("Open") { openPublishingURL("https://github.com/bluetext-in") }
+                    }
+                    LabeledContent("Email") {
+                        Button("codeon@bluetext.in") { openPublishingURL("mailto:codeon@bluetext.in") }
+                    }
+                }
+            }
         }
-        .frame(width: 620, height: 440)
+        .frame(minWidth: 580, idealWidth: 640, maxWidth: 900,
+               minHeight: 440, idealHeight: 540, maxHeight: 900)
         .confirmationDialog("Delete all app-managed history images?", isPresented: $confirmClear) {
             Button("Delete History", role: .destructive) { state.history.clear() }
         } message: {
             Text("Files you saved elsewhere will not be deleted.")
+        }
+    }
+
+    private func tab<Content: View>(_ title: String, symbol: String,
+                                    @ViewBuilder content: () -> Content) -> some View {
+        Form { content() }
+            .formStyle(.grouped)
+            .tabItem { Label(title, systemImage: symbol) }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func errorText(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>,
+                           range: ClosedRange<Double>, display: String) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: value, in: range).frame(minWidth: 160)
+                Text(display)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+            }
         }
     }
 
