@@ -270,6 +270,9 @@ struct MainView: View {
                     Text("DISPLAY").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     HStack {
                         Picker("Display", selection: Bindable(state).selectedDisplayID) {
+                            if state.selectedDisplayID == nil {
+                                Text("No display").tag(CGDirectDisplayID?.none)
+                            }
                             ForEach(state.displays) { display in
                                 Text(display.name).tag(display.id as CGDirectDisplayID?)
                             }
