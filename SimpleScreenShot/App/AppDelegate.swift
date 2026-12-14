@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.applicationIconImage = AppIconImage.current
         NSApplication.shared.dockTile.contentView = NSImageView(image: AppIconImage.current)
         NSApplication.shared.dockTile.display()
+        #if !APPSTORE
         AppState.shared.updates.startAutomaticChecks()
+        #endif
     }
 }

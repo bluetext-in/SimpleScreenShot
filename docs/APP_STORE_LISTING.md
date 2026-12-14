@@ -1,6 +1,6 @@
 # Mac App Store listing: SimpleScreenShot
 
-Copy-paste text for App Store Connect. Every feature below exists in the app today. Nothing here claims OCR, translation or pinning, because those are not built yet.
+Copy-paste text for App Store Connect. Every feature below exists in the app today. OCR and the color picker are built; nothing here claims translation or pinning, because those are not built yet.
 
 ## Before you submit: things that can get the app rejected
 
@@ -45,6 +45,10 @@ See live pixel dimensions, move and resize the selection with handles or the arr
 ANNOTATE ON THE SPOT
 Arrows, lines, rectangles, ellipses, freehand pencil, highlighter, text, blur, pixelate, eraser and crop. Move, resize and delete annotations until you export, with full undo and redo.
 
+Text recognition (OCR): open any screenshot, new or from your history, and read or copy the text in it. Recognition runs on your Mac, so nothing is uploaded.
+
+Color picker: sample any color on screen with the eyedropper and copy its hex value.
+
 COPY OR SAVE
 Press Command-C to copy the finished image, or save it as PNG, JPEG or PDF to a folder you choose with automatic timestamped names.
 
@@ -62,11 +66,11 @@ Quick access from the menu bar, launch at login, light and dark mode, and keyboa
 
 ## Keywords (100)
 
-screenshot,screen capture,annotate,markup,blur,clipboard,snip,crop,capture,menu bar,offline
+screenshot,screen capture,annotate,markup,blur,OCR,color picker,clipboard,snip,crop,offline
 
 ## What's New (first release)
 
-First App Store release: region, window and display capture, annotation tools with undo and redo, copy and save as PNG, JPEG or PDF, custom global shortcuts, screenshot history and clipboard history.
+First App Store release (with text recognition and a color picker): region, window and display capture, annotation tools with undo and redo, copy and save as PNG, JPEG or PDF, custom global shortcuts, screenshot history and clipboard history.
 
 ## App Review notes
 

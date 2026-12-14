@@ -29,6 +29,7 @@ struct MainView: View {
                 permissionBanner
             }
 
+            #if !APPSTORE
             if let update = state.updates.availableUpdate {
                 HStack {
                     Label("SimpleScreenShot \(update.version) is available.", systemImage: "arrow.down.circle")
@@ -36,6 +37,7 @@ struct MainView: View {
                     Button("View Release") { NSWorkspace.shared.open(update.url) }
                 }
             }
+            #endif
 
             if let error = state.errorMessage {
                 Label(error, systemImage: "xmark.octagon.fill")
@@ -175,10 +177,13 @@ struct MainView: View {
     private func captureControls(state: AppState) -> some View {
         VStack(spacing: 12) {
             captureGroup(state: state)
+            #if !APPSTORE
             donationBox
+            #endif
         }
     }
 
+    #if !APPSTORE
     private var donationBox: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
@@ -220,6 +225,7 @@ struct MainView: View {
         }
         .help(url)
     }
+    #endif
 
     private func captureGroup(state: AppState) -> some View {
         GroupBox {
@@ -250,6 +256,11 @@ struct MainView: View {
                     }
                 }
                 .disabled(!state.hasScreenPermission || state.isCapturing)
+
+                Label("Open any capture (new or from History) in the editor to pick colors with the eyedropper and read or copy its text with OCR.", systemImage: "text.viewfinder")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Divider()
 

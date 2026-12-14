@@ -9,7 +9,9 @@ struct SettingsView: View {
     @AppStorage("selectionGreen") private var selectionGreen = 0.5
     @AppStorage("selectionBlue") private var selectionBlue = 1.0
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    #if !APPSTORE
     @AppStorage(UpdateChecker.defaultsKey) private var checkForUpdates = true
+    #endif
     @AppStorage("defaultCaptureMode") private var defaultCaptureMode = "region"
     @AppStorage("captureBehavior") private var captureBehavior = "edit"
     @AppStorage("annotationRed") private var red = 1.0
@@ -60,6 +62,7 @@ struct SettingsView: View {
                     }
                     if let loginError { errorText(loginError) }
                 }
+                #if !APPSTORE
                 Section("Updates") {
                     Toggle("Check for updates automatically", isOn: $checkForUpdates)
                     LabeledContent("Latest version") {
@@ -78,6 +81,7 @@ struct SettingsView: View {
                     }
                     note("Update checks only read the latest version number from GitHub. Nothing is downloaded or installed automatically.")
                 }
+                #endif
             }
 
             tab("Capture", symbol: "viewfinder") {
@@ -218,7 +222,11 @@ struct SettingsView: View {
                     if let privacyError { errorText(privacyError) }
                 }
                 Section("Your data") {
+                    #if APPSTORE
+                    note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app has no network access: nothing is uploaded and no data is collected.")
+                    #else
                     note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network request is the optional update check, which asks GitHub (api.github.com) for the latest release version; GitHub sees your IP address like any web request. Turn it off in General.")
+                    #endif
                 }
                 Section("Links") {
                     LabeledContent("Privacy policy") {
@@ -234,6 +242,7 @@ struct SettingsView: View {
             }
 
             tab("Support", symbol: "heart") {
+                #if !APPSTORE
                 Section {
                     note("SimpleScreenShot is free and works fully offline. Donations help support development and new releases.")
                     LabeledContent("Ko-fi") {
@@ -261,6 +270,7 @@ struct SettingsView: View {
                         .font(.headline)
                         .textCase(nil)
                 }
+                #endif
                 Section("Project") {
                     LabeledContent("GitHub") {
                         Button("Open") { openPublishingURL("https://github.com/bluetext-in") }

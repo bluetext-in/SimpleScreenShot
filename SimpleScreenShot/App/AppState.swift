@@ -9,7 +9,9 @@ final class AppState {
     let history = ScreenshotHistoryService()
     let clipboardHistory = ClipboardHistoryService()
     let shortcuts = ShortcutManager()
+    #if !APPSTORE
     let updates = UpdateChecker()
+    #endif
     var openMainWindow: (() -> Void)?
     var openClipboardHistory: (() -> Void)?
     private var pendingIntentAction: ShortcutAction?
