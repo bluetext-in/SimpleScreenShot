@@ -60,6 +60,7 @@ The privacy and marketing URLs were reachable in a non-interactive HTTP check. A
 ## Support BlueTEXT
 
 - Ko-fi: https://ko-fi.com/bluetextin
+- Razorpay: https://razorpay.me/@bluetext
 - BlueTEXT support: https://bluetextin.stck.me
 - GitHub: https://github.com/bluetext-in
 - Email: codeon@bluetext.in

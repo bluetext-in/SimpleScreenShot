@@ -243,6 +243,13 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     GridRow {
+                        Button("Razorpay (UPI, cards)") {
+                            openPublishingURL("https://razorpay.me/@bluetext")
+                        }
+                        Text("Opens in your browser")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
                         Button("BlueTEXT Support") {
                             openPublishingURL("https://bluetextin.stck.me")
                         }
