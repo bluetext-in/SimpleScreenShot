@@ -577,6 +577,11 @@ struct IntegrationChecks {
         guard UpdateChecker.parse(badHost) == nil, UpdateChecker.parse(Data("nope".utf8)) == nil else {
             fatalError("Untrusted release URLs must be rejected")
         }
+        guard UpdateChecker.release(fromTagPage: URL(string: "https://github.com/bluetext-in/SimpleScreenShot/releases/tag/v1.0.2")!)?.version == "1.0.2",
+              UpdateChecker.release(fromTagPage: URL(string: "https://github.com/bluetext-in/SimpleScreenShot/releases")!) == nil,
+              UpdateChecker.release(fromTagPage: URL(string: "https://evil.example/releases/tag/v9.0")!) == nil else {
+            fatalError("Release tag page parsing is wrong")
+        }
         print("PASS: region overlay, Retina geometry, redaction, crop, undo/redo, export, screenshot and clipboard history, shortcuts")
     }
 }

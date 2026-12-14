@@ -35,6 +35,7 @@ final class UpdateChecker {
     static let defaultsKey = "checkForUpdates"
     static let lastCheckKey = "lastUpdateCheck"
     static let latestReleaseURL = URL(string: "https://api.github.com/repos/bluetext-in/SimpleScreenShot/releases/latest")!
+    static let latestReleasePageURL = URL(string: "https://github.com/bluetext-in/SimpleScreenShot/releases/latest")!
     private static let interval: TimeInterval = 24 * 60 * 60
 
     var availableUpdate: ReleaseInfo?
@@ -75,28 +76,67 @@ final class UpdateChecker {
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
-        var request = URLRequest(url: Self.latestReleaseURL)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("SimpleScreenShot/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
+        let session = URLSession(configuration: configuration)
+        let userAgent = "SimpleScreenShot/\(Self.currentVersion)"
+
+        var failure = "no response"
+        var found: ReleaseInfo?
+
+        // 1. GitHub's API.
+        var api = URLRequest(url: Self.latestReleaseURL)
+        api.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        api.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         do {
-            let (data, response) = try await URLSession(configuration: configuration).data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let release = Self.parse(data) else {
-                if manual { statusMessage = "Could not read the latest release. Try again later." }
-                return
-            }
-            UserDefaults.standard.set(Date(), forKey: Self.lastCheckKey)
-            if VersionComparison.isNewer(release.version, than: Self.currentVersion) {
-                availableUpdate = release
-                statusMessage = "Version \(release.version) is available."
+            let (data, response) = try await session.data(for: api)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200, let release = Self.parse(data) {
+                found = release
             } else {
-                availableUpdate = nil
-                if manual { statusMessage = "You're up to date (version \(Self.currentVersion))." }
+                failure = "GitHub API returned HTTP \(status)"
             }
         } catch {
-            // Offline or blocked: stay silent for background checks.
-            if manual { statusMessage = "Could not check for updates: \(error.localizedDescription)" }
+            failure = error.localizedDescription
         }
+
+        // 2. Fallback with no API or JSON: /releases/latest redirects to the newest tag page.
+        if found == nil {
+            var page = URLRequest(url: Self.latestReleasePageURL)
+            page.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            do {
+                let (_, response) = try await session.data(for: page)
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let final = response.url, let release = Self.release(fromTagPage: final) {
+                    found = release
+                } else {
+                    failure += "; release page returned HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)"
+                }
+            } catch {
+                failure += "; \(error.localizedDescription)"
+            }
+        }
+
+        guard let release = found else {
+            // Offline or blocked: stay silent for background checks.
+            if manual { statusMessage = "Could not check for updates (\(failure))." }
+            return
+        }
+        UserDefaults.standard.set(Date(), forKey: Self.lastCheckKey)
+        if VersionComparison.isNewer(release.version, than: Self.currentVersion) {
+            availableUpdate = release
+            statusMessage = "Version \(release.version) is available."
+        } else {
+            availableUpdate = nil
+            if manual { statusMessage = "You're up to date (version \(Self.currentVersion))." }
+        }
+    }
+
+    /// Reads the version from a `https://github.com/<owner>/<repo>/releases/tag/<tag>` URL.
+    static func release(fromTagPage url: URL) -> ReleaseInfo? {
+        guard url.scheme == "https", url.host == "github.com",
+              url.pathComponents.contains("tag"), var version = url.pathComponents.last else { return nil }
+        if version.lowercased().hasPrefix("v") { version.removeFirst() }
+        guard version.first?.isNumber == true else { return nil }
+        return ReleaseInfo(version: version, url: url)
     }
 
     /// Extracts the release from GitHub's JSON. Only github.com release pages are accepted.
