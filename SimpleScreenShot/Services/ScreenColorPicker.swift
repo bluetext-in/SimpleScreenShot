@@ -10,8 +10,11 @@ enum ScreenColorPicker {
         let sampler = NSColorSampler()
         self.sampler = sampler
         sampler.show { color in
-            self.sampler = nil
-            completion(color)
+            // NSColorSampler calls back on the main thread.
+            MainActor.assumeIsolated {
+                ScreenColorPicker.sampler = nil
+                completion(color)
+            }
         }
     }
 
