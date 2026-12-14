@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage("selectionGreen") private var selectionGreen = 0.5
     @AppStorage("selectionBlue") private var selectionBlue = 1.0
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    @AppStorage(UpdateChecker.defaultsKey) private var checkForUpdates = true
     @AppStorage("defaultCaptureMode") private var defaultCaptureMode = "region"
     @AppStorage("captureBehavior") private var captureBehavior = "edit"
     @AppStorage("annotationRed") private var red = 1.0
@@ -53,6 +54,22 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
+                Toggle("Check for updates automatically", isOn: $checkForUpdates)
+                HStack {
+                    Button("Check Now") {
+                        Task { await state.updates.check(manual: true) }
+                    }
+                    .disabled(state.updates.isChecking)
+                    if let message = state.updates.statusMessage {
+                        Text(message).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let update = state.updates.availableUpdate {
+                        Button("View Release") { NSWorkspace.shared.open(update.url) }
+                    }
+                }
+                Text("Update checks only read the latest version number from GitHub. Nothing is downloaded or installed automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Picker("Default capture mode", selection: $defaultCaptureMode) {
                     Text("Region").tag("region")
                     Text("Full Screen").tag("fullScreen")
@@ -203,7 +220,7 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Screen Recording access is needed to capture the screen. macOS controls this permission.")
-                Text("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app does not upload screenshots.")
+                Text("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network request is the optional update check, which asks GitHub (api.github.com) for the latest release version; GitHub sees your IP address like any web request. Turn it off in General.")
                 HStack {
                     Button("Privacy Policy") {
                         openPublishingURL("https://bluetext.in/assets/nav/privacy")
@@ -215,7 +232,7 @@ struct SettingsView: View {
                         openPublishingURL("mailto:admin@bluetext.in")
                     }
                 }
-                Text("Support: admin@bluetext.in · +91-9989301354")
+                Text("Support: admin@bluetext.in")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Open Screen Recording Settings") {
@@ -232,7 +249,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Support BlueTEXT", systemImage: "heart")
                     .font(.title3.bold())
-                Text("SimpleScreenShot is free and offline. Donations help support development and new releases.")
+                Text("SimpleScreenShot is free and works fully offline. Donations help support development and new releases.")
                     .foregroundStyle(.secondary)
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                     GridRow {

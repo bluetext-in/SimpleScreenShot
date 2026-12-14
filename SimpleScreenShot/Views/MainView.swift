@@ -29,6 +29,14 @@ struct MainView: View {
                 permissionBanner
             }
 
+            if let update = state.updates.availableUpdate {
+                HStack {
+                    Label("SimpleScreenShot \(update.version) is available.", systemImage: "arrow.down.circle")
+                        .font(.callout)
+                    Button("View Release") { NSWorkspace.shared.open(update.url) }
+                }
+            }
+
             if let error = state.errorMessage {
                 Label(error, systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)

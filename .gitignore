@@ -1,0 +1,6 @@
+build/
+dmg/
+*.dmg
+DerivedData/
+.DS_Store
+xcuserdata/

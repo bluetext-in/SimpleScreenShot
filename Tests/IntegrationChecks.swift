@@ -560,6 +560,23 @@ struct IntegrationChecks {
         }
         restored.clear(.fullScreenToClipboard)
         restored.clear(.clipboardHistory)
+        guard VersionComparison.isNewer("v1.0.2", than: "1.0.1"),
+              VersionComparison.isNewer("1.1", than: "1.0.9"),
+              VersionComparison.isNewer("2.0.0", than: "1.9.9"),
+              !VersionComparison.isNewer("1.0.1", than: "1.0.1"),
+              !VersionComparison.isNewer("v1.0", than: "1.0.0"),
+              !VersionComparison.isNewer("1.0.0", than: "1.0.1"),
+              !VersionComparison.isNewer("1.0.1-beta", than: "1.0.1") else {
+            fatalError("Version comparison is wrong")
+        }
+        let goodJSON = Data(#"{"tag_name":"v1.2.0","html_url":"https://github.com/bluetext-in/SimpleScreenShot/releases/tag/v1.2.0"}"#.utf8)
+        guard let parsed = UpdateChecker.parse(goodJSON), parsed.version == "1.2.0" else {
+            fatalError("Release JSON was not parsed")
+        }
+        let badHost = Data(#"{"tag_name":"v9.0","html_url":"https://evil.example/download"}"#.utf8)
+        guard UpdateChecker.parse(badHost) == nil, UpdateChecker.parse(Data("nope".utf8)) == nil else {
+            fatalError("Untrusted release URLs must be rejected")
+        }
         print("PASS: region overlay, Retina geometry, redaction, crop, undo/redo, export, screenshot and clipboard history, shortcuts")
     }
 }

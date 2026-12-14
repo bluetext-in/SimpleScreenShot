@@ -1,69 +1,92 @@
 # SimpleScreenShot
 
-SimpleScreenShot is an offline macOS screenshot utility. It requires macOS 27.2 or later.
+A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region, a window or a whole display, annotate it on the spot, then copy or save it. Your screenshots stay on your Mac.
 
-## Capture and edit
+**Requires** macOS 27.2 or later on Apple Silicon.
 
-Run the app from Xcode and grant Screen Recording access when requested. If macOS asks you to restart the app, quit and reopen it. The capture controls can capture the display under the pointer, a chosen display, an application window, or a region.
+## Download
 
-For a region, drag on a display, then move or resize the selection. Arrow keys move it; Option-arrow resizes it, and Shift uses larger steps. Click Capture or press Return; press Escape to cancel. A region is confined to one display. The screen is captured before the selection overlay appears, so the overlay is not in the image.
+1. Open the [latest release](https://github.com/bluetext-in/SimpleScreenShot/releases/latest).
+2. Download `SimpleScreenShot-<version>-macOS-arm64.dmg`, open it, and drag **SimpleScreenShot** into **Applications**.
+3. The release is ad-hoc signed and not notarized. On first launch, right-click the app and choose **Open**.
+4. When asked, grant **Screen Recording** access in System Settings → Privacy & Security. Quit and reopen the app if macOS asks you to.
 
-After selecting a region, use the nearby annotation toolbar or capture immediately. Press Command-C or click Copy to copy the selection, including any annotations. The toolbar's tool and style rows scroll horizontally on narrow displays. Choosing a tool locks the region while you annotate it. The dedicated editor can also be reopened from the main window. Select an annotation to move it; drag its lower-right handle to resize it. Double-click text to edit it. Delete removes the selected annotation. Crop, blur, pixelation, and other annotations can be undone and redone. In the dedicated editor, use the zoom buttons and scroll to pan.
+## Features
 
-Copy and Save render the current crop and annotations. Save supports PNG, JPEG, and PDF. Settings provide capture behavior, annotation defaults, a default save folder and format, and other preferences. Global shortcuts are disabled by default; assign them in Settings. Shortcuts used by macOS are rejected, but other applications may also receive the same shortcut.
+- **Capture modes:** drag a region, a full display, a single window, or a chosen display; multiple monitors and Retina displays are supported.
+- **Lightshot-style selection:** dim overlay, live pixel dimensions, move and resize handles, arrow-key nudging, Escape to cancel. The overlay never appears in the image.
+- **Annotation tools:** arrow, line, rectangle, ellipse, pencil, highlighter, text, blur, pixelate, eraser and crop. Annotations stay editable (move, resize, delete) until you export.
+- **Undo and redo** for every edit (⌘Z, ⇧⌘Z).
+- **Copy and save:** ⌘C copies the selection with its annotations. Save as PNG, JPEG or PDF with a timestamped filename in a folder you choose.
+- **Screenshot history:** thumbnail gallery with search, preview, copy, reveal in Finder, and delete.
+- **Clipboard history:** a persistent, searchable, sortable list of what you copy, with its own shortcut.
+- **Menu bar app** with global shortcuts you configure yourself, plus Apple Shortcuts actions.
+- **Light and dark mode**, keyboard navigation and accessibility labels.
 
-Rendering a large capture, including the first render of a blur or pixelation region, can briefly pause the interface. Encoding and saving run in the background.
+## Using it
 
-## Shortcuts
+### Capture a region
 
-1. Open SimpleScreenShot and click **Settings**, then **Shortcuts**.
-2. Click the recorder beside the action you want and press your preferred key combination. The **Full Screen to Clipboard** action copies the display under the pointer regardless of the normal after-capture setting; **Open Clipboard History** opens the clipboard list.
-3. Keep SimpleScreenShot running for these shortcuts to work. Enable **Launch at login** in General if you want it available after signing in. Closing the main window leaves the menu-bar app running; choosing Quit fully exits it.
+1. Start a capture from the menu bar icon, the main window, or your shortcut.
+2. Drag over the area you want. Move or resize it with the mouse or the arrow keys (⌥-arrow resizes, ⇧ takes larger steps).
+3. Use the toolbar next to the selection to annotate, or press **Return** to capture right away.
+4. Press **⌘C** or click **Copy** to put the result on the clipboard, or **Save** to write a file. **Esc** cancels.
 
-To try a shortcut that launches the app if it is closed, first run SimpleScreenShot once, then open Apple's **Shortcuts** app. Create a shortcut, search for SimpleScreenShot's **Capture Region** or **Capture Screen to Clipboard** action and add it. In the shortcut's details, assign a keyboard shortcut. macOS must discover the installed app and its actions; this workflow and actual keyboard delivery still require interactive validation.
+A region stays within one display. The screen is captured before the overlay appears.
 
-## Privacy and history
+### Shortcuts
 
-Capture and editing are local; the app does not upload screenshots. When history is enabled, it stores **original, unredacted captures** in the app's local Application Support folder. Disable history before capturing sensitive material if you do not want those originals retained. Deleting history removes only app-managed copies, not files saved elsewhere. The history limit is applied when a capture is added.
+1. Open **Settings → Shortcuts** and click the recorder next to an action.
+2. Press the key combination you want. Combinations already used by macOS are rejected.
+3. Keep the app running for global shortcuts to work, and turn on **Launch at login** in General so it starts after you sign in. Closing the window leaves the menu bar app running; **Quit** exits it fully.
 
-Clipboard history is separate and selected by default in the first-run guide. Recording starts only after you continue; turn off the guide's toggle if you do not want copied content saved. Existing explicit preferences are preserved. Open **Clipboard** in the main window or **Open Clipboard History** in the menu bar to search, sort, preview, copy, delete individual entries, or clear the list. You can change recording in Settings or the clipboard window. Saved entries are kept until deleted, even after recording is turned off. App-managed files use restrictive local file permissions but are not separately encrypted.
+Actions include Capture Region, Capture Full Screen, Capture Window, **Full Screen to Clipboard** (always copies the display under the pointer), and **Open Clipboard History**. In Apple's **Shortcuts** app you can also add SimpleScreenShot's *Capture Region* and *Capture Screen to Clipboard* actions to launch the app from a key combination.
 
-Clipboard recording can retain passwords and other sensitive information. Items marked with standard confidential, transient, or automatically generated pasteboard markers are skipped, but not every app marks sensitive copies. Common text, image, URL, file URL, RTF, HTML and PDF representations are supported; unsupported representations can be lost when copying an item back. Items with no supported representation or whose supported representations total over 128 MB are skipped and reported in the history window. File entries save references, not copies of file contents. Monitoring occurs approximately once per second while the app runs, so rapid copies or copies made while it is closed can be missed.
+### Clipboard history
 
-## Build and checks
+Clipboard history is on by default after the first-run guide, and recording starts only after you click **Get Started**. Open it from the main window or the menu bar to search, sort, preview, copy, delete or clear entries. It is separate from screenshot history and can be switched off in Settings.
 
-Open the existing Xcode project with Xcode 27.2, select a signing team if necessary, and build the macOS scheme. Run the focused non-interactive checks with:
+Copied passwords and other sensitive text can end up in this list. Items carrying the standard confidential or transient pasteboard markers are skipped, but not every app sets them. Files are stored as references, not copies.
+
+## Privacy
+
+- Screenshots are processed on your Mac and are never uploaded. There is no account, analytics, telemetry or advertising.
+- Screenshot history, clipboard history and settings are stored locally in Application Support and preferences. App-managed files use restrictive permissions but are not separately encrypted.
+- When screenshot history is on, it keeps **original, unredacted captures**. Turn it off before capturing sensitive material. Deleting history removes only the app's own copies, never files you saved elsewhere.
+- **Update check:** the app can check GitHub for a newer release once a day. It makes a single request to `api.github.com` to read the latest version number, and sends no screenshots, clipboard content or personal data (GitHub sees your IP address, as with any web request). Nothing is downloaded or installed automatically; you are shown a link to the release page. Turn it off in **Settings → General**.
+
+Privacy policy: https://bluetext.in/assets/nav/privacy
+
+## Build from source
+
+Open `SimpleScreenShot.xcodeproj` in Xcode 27.2, choose your signing team, and run the **SimpleScreenShot** scheme on **My Mac**. Command-line checks:
 
 ```sh
 bash Tests/run.sh
 ```
 
-The checks cover the selection overlay, rendering, redaction, crop, undo/redo, export encoding, isolated clipboard output and history, persistence, privacy-marker filtering, and shortcut registration and conflict detection. Screen Recording permission, multi-display capture, actual global key delivery, Shortcuts app launch, save panels, the system clipboard, launch at login, and the UI still require interactive testing on macOS.
+They cover selection geometry, rendering, redaction, crop, undo and redo, export encodings, history, clipboard handling, shortcut conflicts and update-version logic. Screen Recording permission, multi-display capture, real global key delivery, save panels and launch at login need hands-on testing on a Mac.
 
-## App Store preparation
+## Support the project
 
-An original app icon is included. Publishing still requires the owner's Apple Developer account and signing team, App Store Connect listing and contact information, a privacy policy and privacy disclosures, screenshots, distribution signing, and an archive tested on the intended macOS versions. No publisher identity or contact details have been invented.
-
-### Supplied publishing details
-
-- Copyright: Tulsiram Methre
-- Support email: admin@bluetext.in
-- Support phone: +91-9989301354
-- Privacy policy: https://bluetext.in/assets/nav/privacy
-- Marketing URL: https://bluetext.in/assets/nav/marketing
-- Bundle ID: in.bluetext.app.simplescreenshot
-- Apple Team ID: 56C4P2HSX5
-- Category: Productivity
-
-The privacy and marketing URLs were reachable in a non-interactive HTTP check. App Store Connect still requires a public support webpage or a valid support URL; the supplied support email and phone are included in the app but do not replace Apple's Support URL field.
-
-## Support BlueTEXT
+SimpleScreenShot is free. If it saves you time, you can support development:
 
 - Ko-fi: https://ko-fi.com/bluetextin
 - Razorpay: https://razorpay.me/@bluetext
 - BlueTEXT support: https://bluetextin.stck.me
-- GitHub: https://github.com/bluetext-in
-- Email: codeon@bluetext.in
 - UPI: Bluetext.in@UPI
 
-The Patreon URL provided for this project returned 404 and is not advertised. The supplied Buy Me a Coffee URL returned HTTP 403 during automated verification, so it is not listed until confirmed working by the publisher.
+## Contact
+
+- Email: admin@bluetext.in or codeon@bluetext.in
+- Website: https://bluetext.in
+- GitHub: https://github.com/bluetext-in
+
+## App Store details
+
+- Bundle ID: `in.bluetext.app.simplescreenshot`
+- Category: Productivity
+- Copyright: Tulsiram Methre
+- Marketing URL: https://bluetext.in/assets/nav/marketing
+
+App Store Connect also needs a public support URL (an email address alone is not accepted), an app-specific privacy policy section, screenshots, and an Apple Distribution archive. Note that the update check is meant for direct downloads; Mac App Store apps are updated by the App Store, so disable or remove the check in an App Store build.

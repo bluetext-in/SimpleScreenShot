@@ -17,5 +17,6 @@ xcrun swiftc -parse-as-library -swift-version 5 \
     SimpleScreenShot/Services/ClipboardHistoryService.swift \
     SimpleScreenShot/Services/ScreenshotHistoryService.swift \
     SimpleScreenShot/Services/ShortcutManager.swift \
+    SimpleScreenShot/Services/UpdateChecker.swift \
     Tests/IntegrationChecks.swift -o "$binary"
 "$binary"
