@@ -19,7 +19,7 @@ final class TipJarService {
     var message: String?
     var loadFailed = false
 
-    nonisolated(unsafe) private var updatesTask: Task<Void, Never>?
+    nonisolated private var updatesTask: Task<Void, Never>?
 
     init() {
         // Finish any transactions that complete outside a purchase call (e.g. Ask to Buy).
