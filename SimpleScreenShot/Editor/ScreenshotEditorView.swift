@@ -59,6 +59,7 @@ struct ScreenshotEditorView: View {
                 .padding(.horizontal, 10)
                 Divider()
                 AnnotationCanvas(document: document, onCopy: copy)
+                    .clipped()
             }
             Divider()
             HStack {

@@ -43,6 +43,9 @@ final class AnnotationCanvasView: NSView {
         self.onCancel = onCancel
         self.onCopy = onCopy
         super.init(frame: .zero)
+        // macOS 14+ no longer clips subviews to their bounds by default; without this a
+        // zoomed image paints over the toolbar and header around the canvas.
+        clipsToBounds = true
         observeChanges()
     }
     required init?(coder: NSCoder) { nil }
@@ -80,7 +83,7 @@ final class AnnotationCanvasView: NSView {
         let rect = imageRect
         guard rect.width > 0, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
-        context.clip(to: rect)
+        context.clip(to: rect.intersection(bounds))
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: rect.width / document.cropRect.width,
                         y: rect.height / document.cropRect.height)

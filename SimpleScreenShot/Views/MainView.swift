@@ -173,6 +173,55 @@ struct MainView: View {
     }
 
     private func captureControls(state: AppState) -> some View {
+        VStack(spacing: 12) {
+            captureGroup(state: state)
+            donationBox
+        }
+    }
+
+    private var donationBox: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("SimpleScreenShot is free and works offline. If it saves you time, a small donation helps fund new features.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    donationButton("Ko-fi", url: "https://ko-fi.com/bluetextin")
+                    donationButton("Razorpay", url: "https://razorpay.me/@bluetext")
+                }
+                HStack {
+                    donationButton("More ways", url: "https://bluetextin.stck.me")
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("Bluetext.in@UPI", forType: .string)
+                        appState.statusMessage = "UPI ID copied: Bluetext.in@UPI"
+                    } label: {
+                        Label("Copy UPI", systemImage: "indianrupeesign")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .help("Copies the UPI ID Bluetext.in@UPI")
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Label("Support SimpleScreenShot", systemImage: "heart.fill")
+                .font(.headline)
+                .foregroundStyle(.pink)
+        }
+    }
+
+    private func donationButton(_ title: String, url: String) -> some View {
+        Button {
+            if let link = URL(string: url) { NSWorkspace.shared.open(link) }
+        } label: {
+            Text(title).frame(maxWidth: .infinity)
+        }
+        .help(url)
+    }
+
+    private func captureGroup(state: AppState) -> some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 14) {
                 Button {
