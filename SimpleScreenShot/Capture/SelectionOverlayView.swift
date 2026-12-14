@@ -211,7 +211,8 @@ final class SelectionOverlayView: NSView {
             beginEditing: { [weak self] in self?.beginEditing() },
             copy: { [weak self] in self?.copySelection() },
             capture: { [weak self] in self?.completeSelection() },
-            cancel: { [weak self] in self?.completion(nil, nil) }
+            cancel: { [weak self] in self?.completion(nil, nil) },
+            textPanelChanged: { [weak self] shown in self?.setToolbarHeight(shown ? 262 : 142) }
         ))
         let width = min(CGFloat(580), max(0, bounds.width - 8))
         let height: CGFloat = 142
@@ -220,6 +221,12 @@ final class SelectionOverlayView: NSView {
         toolbar.frame = CGRect(x: x, y: y, width: width, height: height)
         addSubview(toolbar)
         self.toolbar = toolbar
+    }
+
+    private func setToolbarHeight(_ height: CGFloat) {
+        guard let toolbar else { return }
+        let y = selection.maxY + height + 8 <= bounds.height ? selection.maxY + 8 : max(4, selection.minY - height - 8)
+        toolbar.frame = CGRect(x: toolbar.frame.minX, y: y, width: toolbar.frame.width, height: height)
     }
 
     private func beginEditing() {

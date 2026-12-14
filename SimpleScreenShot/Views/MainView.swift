@@ -257,7 +257,7 @@ struct MainView: View {
                 }
                 .disabled(!state.hasScreenPermission || state.isCapturing)
 
-                Label("Open any capture (new or from History) in the editor to pick colors with the eyedropper and read or copy its text with OCR.", systemImage: "text.viewfinder")
+                Label("The capture toolbar also has a color picker (eyedropper) and OCR (text icon) to read and copy text from your selection. Both work in the editor for older captures from History too.", systemImage: "text.viewfinder")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

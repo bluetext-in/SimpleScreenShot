@@ -6,6 +6,11 @@ struct RegionAnnotationToolbar: View {
     let copy: () -> Void
     let capture: () -> Void
     let cancel: () -> Void
+    var textPanelChanged: (Bool) -> Void = { _ in }
+    @State private var showText = false
+    @State private var recognizedText = ""
+    @State private var isRecognizing = false
+    @State private var note: String?
     private let colors: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .black, .white]
     private let colorNames = ["Red", "Orange", "Yellow", "Green", "Blue", "Black", "White"]
 
@@ -27,6 +32,37 @@ struct RegionAnnotationToolbar: View {
                         .help(tool.title)
                         .accessibilityLabel(tool.title)
                     }
+                    Divider().frame(height: 20)
+                    Button {
+                        ScreenColorPicker.pick { color in
+                            guard let color, let hex = ScreenColorPicker.hexString(for: color) else { return }
+                            document.color = color
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(hex, forType: .string)
+                            note = "Picked \(hex) (copied)"
+                        }
+                    } label: {
+                        Image(systemName: "eyedropper")
+                            .frame(width: 32, height: 28)
+                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Color picker: sample any color on screen and copy its hex value")
+                    .accessibilityLabel("Color picker")
+                    Button {
+                        beginEditing()
+                        showText.toggle()
+                        textPanelChanged(showText)
+                        if showText { Task { await recognize() } }
+                    } label: {
+                        Image(systemName: "text.viewfinder")
+                            .frame(width: 32, height: 28)
+                            .background(showText ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.07),
+                                        in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Text recognition (OCR): show the text in the selected area")
+                    .accessibilityLabel("Text recognition")
                 }
             }
             ScrollView(.horizontal) {
@@ -66,6 +102,9 @@ struct RegionAnnotationToolbar: View {
                     .buttonStyle(.plain)
                     .help("Dismiss error")
                     .accessibilityLabel("Dismiss error")
+                } else if let note {
+                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .layoutPriority(-1)
                 } else if let feedback = document.feedback {
                     Text(feedback).font(.caption)
                         .foregroundStyle(document.feedbackIsError ? .red : .secondary)
@@ -84,9 +123,49 @@ struct RegionAnnotationToolbar: View {
                     .buttonStyle(.borderedProminent)
             }
             .fixedSize(horizontal: false, vertical: true)
+            if showText { textPanel }
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var textPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Text in selection").font(.caption.bold()).foregroundStyle(.secondary)
+                if isRecognizing { ProgressView().controlSize(.mini) }
+                Spacer()
+                Button("Copy Text") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(recognizedText, forType: .string)
+                    note = "Copied \(recognizedText.count) characters"
+                }
+                .disabled(recognizedText.isEmpty)
+                .controlSize(.small)
+                Button("Re-scan") { Task { await recognize() } }
+                    .disabled(isRecognizing).controlSize(.small)
+            }
+            ScrollView {
+                Text(recognizedText.isEmpty ? (isRecognizing ? "Reading..." : "No text found.") : recognizedText)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(recognizedText.isEmpty ? .secondary : .primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(6)
+            }
+            .frame(maxHeight: .infinity)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+        }
+    }
+
+    private func recognize() async {
+        isRecognizing = true
+        defer { isRecognizing = false }
+        do {
+            recognizedText = try await TextRecognitionService.recognizeText(in: document.screenshot.image)
+        } catch {
+            recognizedText = ""
+        }
     }
 }

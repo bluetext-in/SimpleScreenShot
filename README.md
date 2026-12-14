@@ -25,8 +25,8 @@ A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region
 - **Lightshot-style selection:** dim overlay, live pixel dimensions, move and resize handles, arrow-key nudging, Escape to cancel. The overlay never appears in the image.
 - **Annotation tools:** arrow, line, rectangle, ellipse, pencil, highlighter, text, blur, pixelate, eraser and crop. Annotations stay editable (move, resize, delete) until you export.
 - **Undo and redo** for every edit (⌘Z, ⇧⌘Z).
-- **Text recognition (OCR):** open any screenshot, including older ones from History, and click the text icon in the editor's tools row. The text found in the image appears in a panel below the tools, ready to read, edit and copy. It runs on your Mac with Apple's Vision framework.
-- **Color picker:** the eyedropper in the editor's tools row samples any pixel on screen, makes it your annotation color and copies its hex value (for example `#FF3B30`).
+- **Text recognition (OCR):** click the text icon in the capture toolbar while selecting a region, or in the editor's tools row for any screenshot, including older ones from History. The text found appears in a panel below the tools, ready to read, edit and copy. It runs on your Mac with Apple's Vision framework.
+- **Color picker:** the eyedropper in the capture toolbar and the editor samples any pixel on screen, makes it your annotation color and copies its hex value (for example `#FF3B30`).
 - **Copy and save:** ⌘C copies the selection with its annotations. Save as PNG, JPEG or PDF with a timestamped filename in a folder you choose.
 - **Screenshot history:** thumbnail gallery with search, preview, copy, reveal in Finder, and delete.
 - **Clipboard history:** a persistent, searchable, sortable list of what you copy, with its own shortcut.
