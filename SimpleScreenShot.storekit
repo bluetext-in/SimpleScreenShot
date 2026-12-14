@@ -1,0 +1,12 @@
+{
+  "identifier" : "SSS-TIPS",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    { "displayPrice" : "0.99", "familyShareable" : false, "internalID" : "6760000001", "localizations" : [ { "description" : "A small thank-you tip.", "displayName" : "Small Tip", "locale" : "en_US" } ], "productID" : "in.bluetext.app.simplescreenshot.tip.small", "referenceName" : "Small Tip", "type" : "Consumable" },
+    { "displayPrice" : "4.99", "familyShareable" : false, "internalID" : "6760000002", "localizations" : [ { "description" : "A generous tip.", "displayName" : "Medium Tip", "locale" : "en_US" } ], "productID" : "in.bluetext.app.simplescreenshot.tip.medium", "referenceName" : "Medium Tip", "type" : "Consumable" },
+    { "displayPrice" : "9.99", "familyShareable" : false, "internalID" : "6760000003", "localizations" : [ { "description" : "A very generous tip.", "displayName" : "Large Tip", "locale" : "en_US" } ], "productID" : "in.bluetext.app.simplescreenshot.tip.large", "referenceName" : "Large Tip", "type" : "Consumable" }
+  ],
+  "settings" : {},
+  "subscriptionGroups" : [],
+  "version" : { "major" : 3, "minor" : 0 }
+}

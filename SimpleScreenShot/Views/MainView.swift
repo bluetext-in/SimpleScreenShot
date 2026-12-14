@@ -177,7 +177,9 @@ struct MainView: View {
     private func captureControls(state: AppState) -> some View {
         VStack(spacing: 12) {
             captureGroup(state: state)
-            #if !APPSTORE
+            #if APPSTORE
+            TipJarView()
+            #else
             donationBox
             #endif
         }

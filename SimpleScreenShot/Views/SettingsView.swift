@@ -242,7 +242,9 @@ struct SettingsView: View {
             }
 
             tab("Support", symbol: "heart") {
-                #if !APPSTORE
+                #if APPSTORE
+                Section { TipJarView() }
+                #else
                 Section {
                     note("SimpleScreenShot is free and works fully offline. Donations help support development and new releases.")
                     LabeledContent("Ko-fi") {

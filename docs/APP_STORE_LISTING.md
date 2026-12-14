@@ -93,3 +93,17 @@ Accepted sizes: 1280×800, 1440×900, 2560×1600 or 2880×1800. Up to 10, at lea
 | docs/screenshots/03-history.png | Screenshot and clipboard history |
 
 **Still needed**, because these need a clean capture of your own: the region selection with its toolbar, and the editor with an annotated image. Use a plain desktop or a neutral photo, with no terminal, chat or personal data visible, then run the generator in `Tools/MakeStoreScreenshots.swift` (usage is at the top of the file).
+
+## Tip jar (in-app purchases)
+
+The App Store build offers optional tips through StoreKit; the donation links are not included. In App Store Connect, under the app's In-App Purchases, create three **Consumable** products with exactly these Product IDs:
+
+| Product ID | Suggested name | Suggested price |
+| --- | --- | --- |
+| `in.bluetext.app.simplescreenshot.tip.small` | Small Tip | $0.99 |
+| `in.bluetext.app.simplescreenshot.tip.medium` | Medium Tip | $4.99 |
+| `in.bluetext.app.simplescreenshot.tip.large` | Large Tip | $9.99 |
+
+Each needs a display name, a description and a review screenshot (the tip jar box in the main window). The Paid Apps Agreement plus banking and tax details must be active, and the products must be attached to the version you submit. Tips unlock nothing, which is what keeps this inside guideline 3.1.1.
+
+To test locally without any App Store Connect setup, build the App Store variant in Xcode (add `APPSTORE` to Active Compilation Conditions), then Product > Scheme > Edit Scheme > Run > Options > StoreKit Configuration > `SimpleScreenShot.storekit`.
