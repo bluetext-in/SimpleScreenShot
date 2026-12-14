@@ -11,6 +11,14 @@ A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region
 3. The release is ad-hoc signed and not notarized. On first launch, right-click the app and choose **Open**.
 4. When asked, grant **Screen Recording** access in System Settings → Privacy & Security. Quit and reopen the app if macOS asks you to.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/01-capture.png" alt="Capture a region, window or display" width="720"><br>
+  <img src="docs/screenshots/02-shortcuts.png" alt="Custom global shortcuts" width="720"><br>
+  <img src="docs/screenshots/03-history.png" alt="Screenshot and clipboard history settings" width="720">
+</p>
+
 ## Features
 
 - **Capture modes:** drag a region, a full display, a single window, or a chosen display; multiple monitors and Retina displays are supported.
@@ -89,4 +97,4 @@ SimpleScreenShot is free. If it saves you time, you can support development:
 - Copyright: Tulsiram Methre
 - Marketing URL: https://bluetext.in/assets/nav/marketing
 
-App Store Connect also needs a public support URL (an email address alone is not accepted), an app-specific privacy policy section, screenshots, and an Apple Distribution archive. Note that the update check is meant for direct downloads; Mac App Store apps are updated by the App Store, so disable or remove the check in an App Store build.
+The ready-to-paste App Store text and a list of things that can cause rejection are in [docs/APP_STORE_LISTING.md](docs/APP_STORE_LISTING.md). App Store Connect also needs a public support URL (an email address alone is not accepted), an app-specific privacy policy section, screenshots, and an Apple Distribution archive. Note that the update check is meant for direct downloads; Mac App Store apps are updated by the App Store, so disable or remove the check in an App Store build.
