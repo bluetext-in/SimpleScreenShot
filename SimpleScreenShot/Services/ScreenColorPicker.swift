@@ -3,7 +3,7 @@ import AppKit
 /// Picks a color from anywhere on screen with the system magnifier (NSColorSampler).
 @MainActor
 enum ScreenColorPicker {
-    private static var sampler: NSColorSampler?
+    nonisolated(unsafe) private static var sampler: NSColorSampler?
 
     /// Shows the system color sampler. Calls `completion` with nil if the user cancels.
     static func pick(_ completion: @escaping (NSColor?) -> Void) {
