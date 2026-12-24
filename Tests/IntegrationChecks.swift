@@ -26,6 +26,7 @@ struct IntegrationChecks {
             fatalError("Invalid selection geometry was not rejected")
         }
         try checkStitchedDisplays()
+        try checkSpanningSelection()
         let width = 80, height = 60
         let pixels = (0..<(width * height)).flatMap { pixel -> [UInt8] in
             let white = (pixel % width + pixel / width) % 2 == 0
@@ -41,15 +42,18 @@ struct IntegrationChecks {
         let shot = CapturedScreenshot(image: image, source: "Test", capturedAt: Date())
         _ = NSApplication.shared
         guard let screen = NSScreen.main else { fatalError("A display is required for overlay checks") }
-        var overlayResult: (CGRect?, AnnotationDocument?)?
+        var overlayResult: CaptureOverlayController.Selection?
         var editingStarted = false
         var copiedFromSelection = false
-        let overlay = SelectionOverlayView(
-            snapshot: .init(screen: screen, image: image),
+        let overlayDisplay = RegionSelectionSession.Display(id: 1, frame: screen.frame, scale: 2)
+        let session = RegionSelectionSession(
+            displays: [overlayDisplay],
             editingStarted: { editingStarted = true },
             copyToClipboard: { _ in copiedFromSelection = true },
-            completion: { rect, document in overlayResult = (rect, document) }
+            completion: { selection in overlayResult = selection }
         )
+        session.deliver(image, for: overlayDisplay.id)
+        let overlay = session.makeView(for: overlayDisplay)
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: screen.frame.size),
                             styleMask: .borderless, backing: .buffered, defer: false)
         panel.contentView = overlay
@@ -96,7 +100,8 @@ struct IntegrationChecks {
         overlay.keyDown(with: capsCopy)
         guard copiedFromSelection else { fatalError("Command-C failed with Caps Lock") }
         toolbar.rootView.capture()
-        guard let moved = overlayResult?.0,
+        let moved = session.localRect(session.rect, in: overlayDisplay)
+        guard overlayResult != nil,
               abs(moved.minX - 40) < 0.1, abs(moved.minY - 30) < 0.1,
               abs(moved.maxX - selectionEnd.x - 15) < 0.1,
               abs(moved.maxY - selectionEnd.y - 12) < 0.1 else {
@@ -183,8 +188,8 @@ struct IntegrationChecks {
         guard let redone = inlineDocument.annotations.first(where: { $0.id == line.id }),
               redone.points[1].y > redone.points[0].y else { fatalError("Keyboard redo failed") }
         canvas.keyDown(with: keyEvent("\r", keyCode: 36))
-        guard let result = overlayResult, result.0 != nil, result.1 === inlineDocument,
-              result.1?.annotations.count == 2 else { fatalError("Inline annotations were not returned") }
+        guard let result = overlayResult, result.document === inlineDocument,
+              result.document?.annotations.count == 2 else { fatalError("Inline annotations were not returned") }
         panel.close()
         let document = AnnotationDocument(screenshot: shot)
         let blur = Annotation(id: UUID(), tool: .blur, points: [CGPoint(x: 10, y: 10), CGPoint(x: 30, y: 30)],
@@ -584,6 +589,86 @@ struct IntegrationChecks {
             fatalError("Release tag page parsing is wrong")
         }
         print("PASS: region overlay, Retina geometry, multi-display stitching, redaction, crop, undo/redo, export, screenshot and clipboard history, shortcuts")
+    }
+
+    /// Region selection across displays: one selection can cross from one display onto another, waits
+    /// for the display images when finished early, and is cut from both and stitched in place. The
+    /// toolbar sits on the display under the bottom-right corner, without in-place annotation tools,
+    /// which stay available for a selection on one display. Needs no real display.
+    @MainActor static func checkSpanningSelection() throws {
+        func solid(_ width: Int, _ height: Int, white: Bool) -> CGImage {
+            guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                fatalError("Could not create display image")
+            }
+            context.setFillColor(CGColor(gray: white ? 1 : 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            return context.makeImage()!
+        }
+        // Two 100 × 80 pt Retina displays side by side; the right one sits 20 pt higher.
+        let left = RegionSelectionSession.Display(id: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 80), scale: 2)
+        let right = RegionSelectionSession.Display(id: 2, frame: CGRect(x: 100, y: 20, width: 100, height: 80), scale: 2)
+        var result: CaptureOverlayController.Selection?
+        let session = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in },
+                                             completion: { result = $0 })
+        _ = session.makeView(for: left)
+        let rightView = session.makeView(for: right)
+        // Drag (global coordinates) from the left display onto the right one.
+        session.mouseDown(at: CGPoint(x: 60, y: 30), clickCount: 1)
+        session.mouseDragged(to: CGPoint(x: 150, y: 70))
+        session.mouseUp()
+        guard session.rect == CGRect(x: 60, y: 30, width: 90, height: 40) else {
+            fatalError("A region selection could not cross displays")
+        }
+        guard session.localRect(session.rect, in: right) == CGRect(x: -40, y: 30, width: 90, height: 40) else {
+            fatalError("Spanning selection was placed wrongly on the second display")
+        }
+        // Return before the images arrive: it finishes once both displays under the selection have arrived.
+        session.complete()
+        guard result == nil else { fatalError("Finished before the display images arrived") }
+        session.deliver(solid(200, 160, white: false), for: left.id)
+        guard result == nil else { fatalError("Finished before every display under the selection arrived") }
+        session.deliver(solid(200, 160, white: true), for: right.id)
+        guard let image = result?.image, image.width == 180, image.height == 80 else {
+            fatalError("Spanning selection image has the wrong size")
+        }
+        let pixels = NSBitmapImageRep(cgImage: image)
+        func red(_ x: Int, _ y: Int) -> CGFloat {
+            pixels.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB)?.redComponent ?? -1
+        }
+        guard red(10, 40) < 0.1, red(75, 40) < 0.1, red(85, 40) > 0.9, red(170, 40) > 0.9 else {
+            fatalError("Spanning selection parts are misplaced")
+        }
+
+        // With the images there, releasing the mouse shows the toolbar on the right display, without the
+        // in-place annotation tools.
+        let second = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
+        let secondLeft = second.makeView(for: left)
+        let secondRight = second.makeView(for: right)
+        second.deliver(solid(200, 160, white: false), for: left.id)
+        second.deliver(solid(200, 160, white: true), for: right.id)
+        second.mouseDown(at: CGPoint(x: 60, y: 30), clickCount: 1)
+        second.mouseDragged(to: CGPoint(x: 150, y: 70))
+        second.mouseUp()
+        func toolbar(in view: NSView) -> NSHostingView<RegionAnnotationToolbar>? {
+            view.subviews.compactMap { $0 as? NSHostingView<RegionAnnotationToolbar> }.first
+        }
+        guard toolbar(in: secondLeft) == nil, let spanning = toolbar(in: secondRight),
+              !spanning.rootView.allowsAnnotation,
+              second.document?.screenshot.image.width == 180 else {
+            fatalError("Spanning selection toolbar is wrong")
+        }
+        // A new selection (started outside the old one) on one display keeps the annotation tools.
+        second.mouseDown(at: CGPoint(x: 160, y: 75), clickCount: 1)
+        second.mouseDragged(to: CGPoint(x: 190, y: 95))
+        second.mouseUp()
+        guard second.rect == CGRect(x: 160, y: 75, width: 30, height: 20),
+              let single = toolbar(in: secondRight), single.rootView.allowsAnnotation, toolbar(in: secondLeft) == nil,
+              second.document?.screenshot.image.width == 60 else {
+            fatalError("Single-display selection toolbar is wrong")
+        }
+        _ = rightView
     }
 
     /// "All Displays" capture: layout keeps the real arrangement, Retina stays sharp, no seams,

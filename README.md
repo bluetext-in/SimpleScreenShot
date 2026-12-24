@@ -21,7 +21,7 @@ A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region
 
 ## Features
 
-- **Capture modes:** drag a region, pick a window, capture the display under the pointer, or capture **all displays at once** in one image laid out like your real monitor arrangement. Choose only some displays under **Displays**. Retina and mixed-resolution setups are supported.
+- **Capture modes:** drag a region (even across displays), pick a window, capture the display under the pointer, or capture **all displays at once** in one image laid out like your real monitor arrangement. Choose only some displays under **Displays**. Retina and mixed-resolution setups are supported.
 - **Lightshot-style selection:** dim overlay, live pixel dimensions, move and resize handles, arrow-key nudging, Escape to cancel. The overlay never appears in the image.
 - **Annotation tools:** arrow, line, rectangle, ellipse, pencil, highlighter, text, blur, pixelate, eraser and crop. Annotations stay editable (move, resize, delete) until you export.
 - **Undo and redo** for every edit (⌘Z, ⇧⌘Z).
@@ -42,7 +42,7 @@ A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region
 3. Use the toolbar next to the selection to annotate, or press **Return** to capture right away.
 4. Press **⌘C** or click **Copy** to put the selection, with its annotations, on the clipboard; the selection stays open. Click **Capture** or press **Return** to finish: by default the editor opens, where **Save** (⌘S) writes a file (change this in **Settings → Capture → After capture**). **Esc** or **Cancel** closes the selection without capturing.
 
-A region stays within one display. The screen is captured before the overlay appears.
+The overlay appears at once on every display, and the screen freezes a moment later, so the image shows the moment you started. A region can stretch from one display onto others, like ⇧⌘4; it is captured as one image laid out like your displays. To annotate in place, keep the region on one display; a region that spans displays is annotated in the editor after you capture it.
 
 ### Capture all displays
 

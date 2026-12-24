@@ -68,37 +68,32 @@ final class ScreenshotManager {
 
     func captureRegion() async throws -> CaptureResult {
         try ensurePermission()
-        var snapshots: [CaptureOverlayController.DisplaySnapshot] = []
-        for screen in NSScreen.screens {
-            guard let id = screen.displayID else { continue }
-            let image = try await service.captureDisplay(id: id)
-            snapshots.append(.init(screen: screen, image: image))
+        let displays = NSScreen.screens.compactMap { screen in
+            screen.displayID.map {
+                CaptureOverlayController.Display(id: $0, frame: screen.frame, scale: screen.backingScaleFactor)
+            }
         }
-        guard !snapshots.isEmpty else { throw CaptureError.noDisplays }
-        let selection: CaptureOverlayController.Selection
-        switch await overlay.select(from: snapshots) {
-        case .selected(let result):
-            selection = result
+        guard !displays.isEmpty else { throw CaptureError.noDisplays }
+        let ids = displays.map(\.id)
+        // The overlay appears at once; all displays are captured together while it is up (one content
+        // query, captures in parallel), instead of one after another before it could appear.
+        let outcome = await overlay.select(displays: displays) { [service] in
+            try await service.captureDisplays(ids: ids).map { .init(image: $0.image, frame: $0.frame) }
+        }
+        switch outcome {
+        case .selected(let selection):
+            if let document = selection.document {
+                return CaptureResult(screenshot: document.screenshot, document: document)
+            }
+            let screenshot = CapturedScreenshot(image: selection.image, source: "Selected Region", capturedAt: Date())
+            return CaptureResult(screenshot: screenshot)
         case .cancelled:
             throw CaptureError.cancelled
         case .displaysChanged:
             throw CaptureError.displayNotFound
+        case .failed(let error):
+            throw error
         }
-        if let document = selection.document {
-            return CaptureResult(screenshot: document.screenshot, document: document)
-        }
-        let rect = selection.rect
-        let image = selection.snapshot.image
-        let screenSize = selection.snapshot.screen.frame.size
-        guard let pixelRect = CaptureGeometry.pixelRect(
-            selection: rect, screenSize: screenSize,
-            imageSize: CGSize(width: image.width, height: image.height)
-        ),
-              let cropped = image.cropping(to: pixelRect) else {
-            throw CaptureError.invalidSelection
-        }
-        let screenshot = CapturedScreenshot(image: cropped, source: "Selected Region", capturedAt: Date())
-        return CaptureResult(screenshot: screenshot)
     }
 
     private func ensurePermission() throws {
