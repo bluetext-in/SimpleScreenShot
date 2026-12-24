@@ -72,8 +72,10 @@ final class CaptureOverlayController {
                 panel.isOpaque = false
                 panel.backgroundColor = .clear
                 panel.hasShadow = false
-                // Never part of a screenshot or screen recording, including this capture.
-                panel.sharingType = .none
+                // Take every click, even where the overlay is see-through. (It is left out of the images by
+                // the capture filter, not by hiding it from screen capture, which would also hide it on
+                // displays that are driven by capturing the screen, like DisplayLink docks.)
+                panel.ignoresMouseEvents = false
                 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
                 panel.contentView = session.makeView(for: display)
                 panels.append(panel)
@@ -83,6 +85,7 @@ final class CaptureOverlayController {
             let activePanel = panels.first { $0.frame.contains(mouse) } ?? panels.first
             activePanel?.makeKey()
             activePanel?.makeFirstResponder(activePanel?.contentView)
+            NSCursor.crosshair.set()
             captureTask = Task { [weak self] in
                 do {
                     let captures = try await capture()
@@ -119,6 +122,7 @@ final class CaptureOverlayController {
         session = nil
         for hidden in hiddenWindows { hidden.window.alphaValue = hidden.alpha }
         hiddenWindows.removeAll()
+        NSCursor.arrow.set()
         continuation.resume(returning: outcome)
     }
 }

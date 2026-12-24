@@ -31,6 +31,10 @@ final class RegionSelectionSession {
     private var drag: Drag = .new
     private var startPoint: CGPoint = .zero
     private var startRect: CGRect = .zero
+    /// The display that held the whole selection when the drag started, if one did.
+    private var startHome: Display?
+    /// How far past a display's edge a drag can go before the selection reaches onto the next display.
+    private let snapDistance: CGFloat = 8
     private(set) var document: AnnotationDocument?
     private var toolbar: NSHostingView<RegionAnnotationToolbar>?
     /// One canvas per display under the selection while annotating in place.
@@ -74,7 +78,7 @@ final class RegionSelectionSession {
     /// A display's captured image. Until it arrives, that display's overlay shows the live screen.
     func deliver(_ image: CGImage, for displayID: CGDirectDisplayID) {
         images[displayID] = image
-        invalidate()
+        view(for: displayID)?.needsDisplay = true
         if wantsCompletion {
             wantsCompletion = false
             complete()
@@ -147,19 +151,78 @@ final class RegionSelectionSession {
         views.first { $0.display.id == displayID }
     }
 
-    private func invalidate() {
-        views.forEach { $0.needsDisplay = true }
+    /// Repaints only what changed: the old and new selection (with its border, handles and size label) on
+    /// the displays they touch, and the hint when the selection appears or goes. Repainting every display
+    /// in full on each mouse movement made dragging lag with several displays.
+    private func invalidate(from old: CGRect) {
+        for view in views {
+            var dirty = CGRect.null
+            for selection in [old, rect] where !selection.isEmpty {
+                let local = localRect(selection, in: view.display)
+                dirty = dirty.union(local.insetBy(dx: -10, dy: -10)).union(SelectionOverlayView.labelRect(for: local))
+            }
+            if old.isEmpty != rect.isEmpty { dirty = dirty.union(SelectionOverlayView.hintRect) }
+            let visible = dirty.intersection(view.bounds)
+            if !visible.isNull, !visible.isEmpty { view.setNeedsDisplay(visible) }
+        }
+    }
+
+    // MARK: - Keeping the selection on the displays
+
+    /// The point on a display nearest to `point` (the pointer never leaves the displays; this keeps any
+    /// other input from dragging the selection into space no display shows).
+    private func nearestPointOnDisplays(_ point: CGPoint) -> CGPoint {
+        guard !displays.contains(where: { $0.frame.contains(point) }) else { return point }
+        var best = point
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for display in displays {
+            let frame = display.frame
+            let candidate = CGPoint(x: min(max(point.x, frame.minX), frame.maxX),
+                                    y: min(max(point.y, frame.minY), frame.maxY))
+            let distance = hypot(candidate.x - point.x, candidate.y - point.y)
+            if distance < bestDistance {
+                best = candidate
+                bestDistance = distance
+            }
+        }
+        return best
+    }
+
+    /// `point`, pulled back onto `home` when it is only a little past its edge, so a selection dragged to a
+    /// display's edge doesn't pick up a sliver of the display next to it.
+    private func snapped(_ point: CGPoint, to home: Display?) -> CGPoint {
+        guard let home, !home.frame.contains(point) else { return point }
+        let frame = home.frame
+        let dx = max(frame.minX - point.x, 0, point.x - frame.maxX)
+        let dy = max(frame.minY - point.y, 0, point.y - frame.maxY)
+        guard max(dx, dy) <= snapDistance else { return point }
+        return CGPoint(x: min(max(point.x, frame.minX), frame.maxX), y: min(max(point.y, frame.minY), frame.maxY))
+    }
+
+    private func clamped(_ rect: CGRect, into frame: CGRect) -> CGRect {
+        let x = rect.width >= frame.width ? frame.minX : min(max(rect.minX, frame.minX), frame.maxX - rect.width)
+        let y = rect.height >= frame.height ? frame.minY : min(max(rect.minY, frame.minY), frame.maxY - rect.height)
+        return CGRect(x: x, y: y, width: rect.width, height: rect.height)
+    }
+
+    private func intersectsDisplay(_ rect: CGRect) -> Bool {
+        displays.contains { display in
+            let part = rect.intersection(display.frame)
+            return !part.isNull && part.width > 0 && part.height > 0
+        }
     }
 
     // MARK: - Mouse and keyboard
 
     func mouseDown(at point: CGPoint, clickCount: Int) {
         guard !isEditing else { NSSound.beep(); return }
+        let old = rect
         message = nil
         removeToolbar()
         wantsCompletion = false
-        startPoint = point
+        startPoint = nearestPointOnDisplays(point)
         startRect = rect
+        startHome = rect.isEmpty ? nil : displays.first { $0.frame.contains(rect) }
         if !rect.isEmpty, let index = handlePoints.firstIndex(where: {
             abs($0.x - point.x) <= handleReach && abs($0.y - point.y) <= handleReach
         }) {
@@ -174,21 +237,29 @@ final class RegionSelectionSession {
             drag = .new
             rect = .zero
         }
-        invalidate()
+        invalidate(from: old)
     }
 
     func mouseDragged(to raw: CGPoint) {
         guard !isEditing else { return }
-        let point = CGPoint(x: min(max(raw.x, area.minX), area.maxX), y: min(max(raw.y, area.minY), area.maxY))
+        let old = rect
+        let pointer = nearestPointOnDisplays(raw)
         switch drag {
         case .new:
+            let point = snapped(pointer, to: display(containing: startPoint))
             rect = CGRect(x: min(startPoint.x, point.x), y: min(startPoint.y, point.y),
                           width: abs(point.x - startPoint.x), height: abs(point.y - startPoint.y))
         case .move:
-            let x = min(max(startRect.minX + point.x - startPoint.x, area.minX), area.maxX - startRect.width)
-            let y = min(max(startRect.minY + point.y - startPoint.y, area.minY), area.maxY - startRect.height)
-            rect.origin = CGPoint(x: x, y: y)
+            let moved = startRect.offsetBy(dx: pointer.x - startPoint.x, dy: pointer.y - startPoint.y)
+            if let home = startHome, home.frame.insetBy(dx: -snapDistance, dy: -snapDistance).contains(pointer) {
+                // A selection on one display stays on it while the pointer does.
+                rect = clamped(moved, into: home.frame)
+            } else {
+                let candidate = clamped(moved, into: area)
+                if intersectsDisplay(candidate) { rect = candidate }
+            }
         case .resize(let index):
+            let point = snapped(pointer, to: startHome)
             var left = startRect.minX, right = startRect.maxX
             var bottom = startRect.minY, top = startRect.maxY
             if [0, 6, 7].contains(index) { left = min(point.x, right - 1) }
@@ -197,7 +268,7 @@ final class RegionSelectionSession {
             if [4, 5, 6].contains(index) { bottom = min(point.y, top - 1) }
             rect = CGRect(x: left, y: bottom, width: right - left, height: top - bottom)
         }
-        invalidate()
+        invalidate(from: old)
     }
 
     func mouseUp() {
@@ -220,22 +291,27 @@ final class RegionSelectionSession {
             complete()
         case 123...126:
             guard !isEditing, !rect.isEmpty else { NSSound.beep(); return true }
+            let old = rect
             let step: CGFloat = flags.contains(.shift) ? 10 : 1
             let dx: CGFloat = event.keyCode == 123 ? -step : event.keyCode == 124 ? step : 0
             // Positive is down on screen (global y points up).
             let down: CGFloat = event.keyCode == 125 ? step : event.keyCode == 126 ? -step : 0
+            // A selection on one display stays on it; one across displays stays within them.
+            let bounds = singleDisplay?.frame ?? area
+            let target: CGRect
             if flags.contains(.option) {
                 // Resize from the bottom-right corner, keeping the top-left in place.
-                let width = min(max(rect.width + dx, 2), area.maxX - rect.minX)
-                let height = min(max(rect.height + down, 2), rect.maxY - area.minY)
-                rect = CGRect(x: rect.minX, y: rect.maxY - height, width: width, height: height)
+                let width = min(max(rect.width + dx, 2), bounds.maxX - rect.minX)
+                let height = min(max(rect.height + down, 2), rect.maxY - bounds.minY)
+                target = CGRect(x: rect.minX, y: rect.maxY - height, width: width, height: height)
             } else {
-                rect.origin.x = min(max(rect.minX + dx, area.minX), area.maxX - rect.width)
-                rect.origin.y = min(max(rect.minY - down, area.minY), area.maxY - rect.height)
+                target = clamped(rect.offsetBy(dx: dx, dy: -down), into: bounds)
             }
+            guard intersectsDisplay(target) else { NSSound.beep(); return true }
+            rect = target
             removeToolbar()
             requestToolbar()
-            invalidate()
+            invalidate(from: old)
         default:
             return false
         }
@@ -260,51 +336,90 @@ final class RegionSelectionSession {
     /// arrangement, with transparent gaps where no display is. Nil while images are missing.
     func selectionImage() -> CGImage? { selectionCut()?.image }
 
-    /// The selection image, and where each display's part of it is.
-    private func selectionCut() -> (image: CGImage, pieces: [Piece])? {
-        var parts: [(display: Display, frame: CGRect, image: CGImage)] = []
+    /// Where each display's part of the selection goes in the selection image. Each part is cut at its
+    /// display's own resolution and placed at whole-pixel positions on a grid of the highest resolution among
+    /// them, so parts from displays with that resolution are copied 1:1 (nothing blurs) and the image matches
+    /// the selection's size on screen. Parts thinner than half a pixel are left out.
+    private struct Plan {
+        struct Part {
+            let display: Display
+            let frame: CGRect
+            /// In the display's image (pixels).
+            let crop: CGRect
+            /// In the selection image (pixels, top-left origin).
+            let placement: CGRect
+        }
+        let size: CGSize
+        let parts: [Part]
+    }
+
+    private func pixelScale(of display: Display) -> CGFloat {
+        if let image = images[display.id], display.frame.width > 0 { return CGFloat(image.width) / display.frame.width }
+        return display.scale
+    }
+
+    private func plan() -> Plan? {
+        var cuts: [(display: Display, frame: CGRect, crop: CGRect, scale: CGFloat)] = []
         for display in displays {
             let part = rect.intersection(display.frame)
             guard !part.isNull, part.width > 0, part.height > 0 else { continue }
-            guard let image = images[display.id],
-                  let pixels = CaptureGeometry.pixelRect(
-                      selection: localRect(part, in: display), screenSize: display.frame.size,
-                      imageSize: CGSize(width: image.width, height: image.height)),
-                  let cropped = image.cropping(to: pixels) else { return nil }
-            parts.append((display, part, cropped))
+            let scale = pixelScale(of: display)
+            guard part.width * scale >= 0.5, part.height * scale >= 0.5 else { continue }
+            let imageSize = images[display.id].map { CGSize(width: $0.width, height: $0.height) }
+                ?? CGSize(width: display.frame.width * scale, height: display.frame.height * scale)
+            guard let crop = CaptureGeometry.pixelRect(selection: localRect(part, in: display),
+                                                       screenSize: display.frame.size, imageSize: imageSize) else { continue }
+            cuts.append((display, part, crop, scale))
         }
-        guard let first = parts.first else { return nil }
-        if parts.count == 1 {
-            let size = CGRect(x: 0, y: 0, width: first.image.width, height: first.image.height)
-            return (first.image, [Piece(display: first.display, frame: first.frame, imageRect: size)])
+        guard let first = cuts.first else { return nil }
+        if cuts.count == 1 {
+            return Plan(size: first.crop.size, parts: [Plan.Part(display: first.display, frame: first.frame, crop: first.crop,
+                                                                 placement: CGRect(origin: .zero, size: first.crop.size))])
         }
-        let scale = parts.map { CGFloat($0.image.width) / $0.frame.width }.max() ?? 2
-        guard let layout = CaptureGeometry.stitchedLayout(frames: parts.map(\.frame), scale: scale),
-              let image = CaptureGeometry.stitch(parts.map(\.image), layout: layout) else { return nil }
-        // The layout's rects have a bottom-left origin; annotations use a top-left one.
-        let pieces = zip(parts, layout.rects).map { part, rect in
-            Piece(display: part.display, frame: part.frame,
-                  imageRect: CGRect(x: rect.minX, y: layout.canvasSize.height - rect.maxY,
-                                    width: rect.width, height: rect.height))
+        let union = cuts.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        let highest = cuts.map(\.scale).max() ?? 2
+        // Very large selections are scaled down, like All Displays.
+        let scale = min(highest, CaptureGeometry.maxStitchedDimension / max(union.width, union.height))
+        var size = CGSize.zero
+        let parts = cuts.map { cut in
+            let factor = scale / cut.scale
+            let placement = CGRect(x: ((cut.frame.minX - union.minX) * scale).rounded(),
+                                   y: ((union.maxY - cut.frame.maxY) * scale).rounded(),
+                                   width: (cut.crop.width * factor).rounded(),
+                                   height: (cut.crop.height * factor).rounded())
+            size = CGSize(width: max(size.width, placement.maxX), height: max(size.height, placement.maxY))
+            return Plan.Part(display: cut.display, frame: cut.frame, crop: cut.crop, placement: placement)
         }
+        return Plan(size: size, parts: parts)
+    }
+
+    /// The selection image, and where each display's part of it is.
+    private func selectionCut() -> (image: CGImage, pieces: [Piece])? {
+        guard hasImagesForSelection, let plan = plan() else { return nil }
+        var crops: [CGImage] = []
+        for part in plan.parts {
+            guard let image = images[part.display.id], let cropped = image.cropping(to: part.crop) else { return nil }
+            crops.append(cropped)
+        }
+        let pieces = plan.parts.map { Piece(display: $0.display, frame: $0.frame, imageRect: $0.placement) }
+        if crops.count == 1 { return (crops[0], pieces) }
+        guard plan.size.width >= 1, plan.size.height >= 1,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: Int(plan.size.width), height: Int(plan.size.height),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        for (part, crop) in zip(plan.parts, crops) {
+            // CGContext has a bottom-left origin; placements have a top-left one.
+            context.draw(crop, in: CGRect(x: part.placement.minX, y: plan.size.height - part.placement.maxY,
+                                          width: part.placement.width, height: part.placement.height))
+        }
+        guard let image = context.makeImage() else { return nil }
         return (image, pieces)
     }
 
-    /// The size the captured image will have, for the label.
-    var pixelSize: CGSize {
-        if pieceCount == 1, let display = singleDisplay, let image = images[display.id],
-           let pixels = CaptureGeometry.pixelRect(selection: localRect(rect, in: display),
-                                                  screenSize: display.frame.size,
-                                                  imageSize: CGSize(width: image.width, height: image.height)) {
-            return pixels.size
-        }
-        let scale = displays.filter { !rect.intersection($0.frame).isNull }.map(\.scale).max() ?? 2
-        return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
-    }
-
-    private var pieceCount: Int {
-        displays.filter { let part = rect.intersection($0.frame); return !part.isNull && part.width > 0 && part.height > 0 }.count
-    }
+    /// The size the captured image will have, for the label (the same plan as the image itself).
+    var pixelSize: CGSize { plan()?.size ?? .zero }
 
     func complete() {
         guard rect.width >= 2, rect.height >= 2 else {
@@ -323,7 +438,7 @@ final class RegionSelectionSession {
         guard let image = selectionImage() else {
             message = "The selection could not be captured. Please try again."
             NSSound.beep()
-            invalidate()
+            invalidate(from: rect)
             return
         }
         completion(CaptureOverlayController.Selection(image: image, document: nil))
@@ -347,8 +462,12 @@ final class RegionSelectionSession {
         guard let cut = selectionCut() else {
             message = "The selection could not be prepared. Please try again."
             NSSound.beep()
-            invalidate()
+            invalidate(from: rect)
             return
+        }
+        if message != nil {
+            message = nil
+            invalidate(from: rect)
         }
         let screenshot = CapturedScreenshot(image: cut.image, source: "Selected Region", capturedAt: Date())
         let document = AnnotationDocument(screenshot: screenshot)
@@ -408,7 +527,7 @@ final class RegionSelectionSession {
             }
             canvases.append(canvas)
         }
-        invalidate()
+        invalidate(from: rect)
     }
 
     private func removeToolbar() {
@@ -451,18 +570,48 @@ final class SelectionOverlayView: NSView {
     /// The first click on any display starts a selection at once, instead of only focusing its overlay.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Where the "Drag to select" hint is drawn.
+    static let hintRect = CGRect(x: 12, y: 12, width: 520, height: 36)
+
+    /// Where the size label is drawn for a selection (local coordinates), with room for its longest text.
+    static func labelRect(for selection: CGRect) -> CGRect {
+        CGRect(x: max(4, selection.minX) - 4, y: max(4, selection.minY - 28) - 4, width: 560, height: 30)
+    }
+
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .crosshair)
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    // Cursor rects only apply in the key window, and only one display's overlay is key at a time, so the
+    // crosshair is also set as the pointer moves over any overlay (an arrow over the toolbar).
+    override func mouseEntered(with event: NSEvent) { updateCursor(for: event) }
+    override func mouseMoved(with event: NSEvent) { updateCursor(for: event) }
+
+    private func updateCursor(for event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let overToolbar = subviews.contains { $0 is NSHostingView<RegionAnnotationToolbar> && $0.frame.contains(point) }
+        (overToolbar ? NSCursor.arrow : NSCursor.crosshair).set()
+    }
+
+    private var drawnImage: (source: CGImage, image: NSImage)?
+
     override func draw(_ dirtyRect: NSRect) {
         guard let session else { return }
         if let image = session.image(for: display.id) {
-            NSImage(cgImage: image, size: bounds.size).draw(in: bounds, from: .zero, operation: .copy,
-                                                            fraction: 1, respectFlipped: true, hints: nil)
+            if drawnImage?.source !== image { drawnImage = (image, NSImage(cgImage: image, size: bounds.size)) }
+            drawnImage?.image.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         } else {
-            NSColor.clear.set()
-            bounds.fill(using: .copy)
+            // Almost, but not fully, transparent: the window server passes clicks on fully transparent pixels
+            // to the window below, and the live screen must not take clicks while the images are on their way.
+            NSColor.black.withAlphaComponent(0.01).set()
+            dirtyRect.fill(using: .copy)
         }
         let selection = session.localRect(session.rect, in: display)
         let visible = session.rect.isEmpty ? CGRect.null : selection.intersection(bounds)

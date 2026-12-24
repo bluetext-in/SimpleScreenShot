@@ -62,15 +62,25 @@ final class ScreenCaptureService {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// A filter for `display` without this app, so the app never appears in its screenshots. Excluding the
+    /// app (rather than the windows listed now) also covers windows it opens or orders in later, like the
+    /// region overlay.
+    private func filterExcludingThisApp(_ display: SCDisplay, content: SCShareableContent) -> SCContentFilter {
+        let ownProcess = ProcessInfo.processInfo.processIdentifier
+        if let app = content.applications.first(where: { $0.processID == ownProcess }) {
+            return SCContentFilter(display: display, excludingApplications: [app], exceptingWindows: [])
+        }
+        let ownWindows = content.windows.filter { $0.owningApplication?.bundleIdentifier == ownBundleID }
+        return SCContentFilter(display: display, excludingWindows: ownWindows)
+    }
+
     func captureDisplay(id: CGDirectDisplayID) async throws -> CGImage {
         let content = try await shareableContent()
         guard let display = content.displays.first(where: { $0.displayID == id }),
               let screen = NSScreen.screen(for: id) else {
             throw CaptureError.displayNotFound
         }
-        // Exclude this app's own windows so the app never appears in its screenshots.
-        let ownWindows = content.windows.filter { $0.owningApplication?.bundleIdentifier == ownBundleID }
-        let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
+        let filter = filterExcludingThisApp(display, content: content)
         let scale = screen.backingScaleFactor
         let config = makeConfiguration(
             width: Int(screen.frame.width * scale),
@@ -93,7 +103,6 @@ final class ScreenCaptureService {
     /// carry the frames the images were sized from, so stitching never mixes in a later arrangement.
     func captureDisplays(ids: [CGDirectDisplayID]) async throws -> [DisplayCapture] {
         let content = try await shareableContent()
-        let ownWindows = content.windows.filter { $0.owningApplication?.bundleIdentifier == ownBundleID }
         var requests: [(filter: SCContentFilter, configuration: SCStreamConfiguration,
                         frame: CGRect, scale: CGFloat, name: String)] = []
         for id in ids {
@@ -103,7 +112,7 @@ final class ScreenCaptureService {
             }
             let frame = screen.frame
             let scale = screen.backingScaleFactor
-            requests.append((SCContentFilter(display: display, excludingWindows: ownWindows),
+            requests.append((filterExcludingThisApp(display, content: content),
                              makeConfiguration(width: Int(frame.width * scale), height: Int(frame.height * scale)),
                              frame, scale, screen.localizedName))
         }

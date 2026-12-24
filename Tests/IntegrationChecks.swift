@@ -719,6 +719,59 @@ struct IntegrationChecks {
               third.document?.screenshot.image.width == 60 else {
             fatalError("Single-display selection toolbar is wrong")
         }
+        // Going a few points past a display's edge stays on that display; further, it reaches the next one.
+        let snapping = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
+        snapping.mouseDown(at: CGPoint(x: 40, y: 30), clickCount: 1)
+        snapping.mouseDragged(to: CGPoint(x: 103, y: 60))
+        guard snapping.rect == CGRect(x: 40, y: 30, width: 60, height: 30) else {
+            fatalError("Selection did not stop at the display edge: \(snapping.rect)")
+        }
+        snapping.mouseDragged(to: CGPoint(x: 120, y: 60))
+        guard snapping.rect == CGRect(x: 40, y: 30, width: 80, height: 30) else {
+            fatalError("Selection did not reach onto the next display: \(snapping.rect)")
+        }
+        snapping.mouseUp()
+
+        // A selection on one display stays on it while moved, and arrow keys never move it off the displays.
+        let moving = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
+        moving.mouseDown(at: CGPoint(x: 10, y: 10), clickCount: 1)
+        moving.mouseDragged(to: CGPoint(x: 30, y: 30))
+        moving.mouseUp()
+        moving.mouseDown(at: CGPoint(x: 20, y: 20), clickCount: 1)
+        moving.mouseDragged(to: CGPoint(x: 20, y: 79))
+        moving.mouseUp()
+        guard moving.rect == CGRect(x: 10, y: 60, width: 20, height: 20) else {
+            fatalError("Moved selection left its display: \(moving.rect)")
+        }
+        func arrow(_ keyCode: UInt16, shift: Bool = false) -> NSEvent {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [],
+                                               timestamp: 0, windowNumber: 0, context: nil, characters: "",
+                                               charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode) else {
+                fatalError("Could not create arrow key event")
+            }
+            return event
+        }
+        for _ in 0..<5 { _ = moving.keyDown(arrow(126, shift: true)) }
+        guard moving.rect == CGRect(x: 10, y: 60, width: 20, height: 20) else {
+            fatalError("Arrow keys moved the selection off its display: \(moving.rect)")
+        }
+
+        // A spanning selection with fractional edges is cut 1:1: the image matches its size on screen and the
+        // seam has no blended pixels.
+        let exact = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
+        exact.deliver(solid(200, 160, white: false), for: left.id)
+        exact.deliver(solid(200, 160, white: true), for: right.id)
+        exact.mouseDown(at: CGPoint(x: 60.3, y: 30.2), clickCount: 1)
+        exact.mouseDragged(to: CGPoint(x: 150.7, y: 70.6))
+        guard let cut = exact.selectionImage(), abs(cut.width - 181) <= 1, abs(cut.height - 81) <= 1,
+              exact.pixelSize == CGSize(width: cut.width, height: cut.height) else {
+            fatalError("Spanning selection image has the wrong size: \(String(describing: exact.selectionImage().map { ($0.width, $0.height) })), label \(exact.pixelSize)")
+        }
+        let cutPixels = NSBitmapImageRep(cgImage: cut)
+        for x in 0..<cut.width {
+            let value = cutPixels.colorAt(x: x, y: cut.height / 2)?.usingColorSpace(.deviceRGB)?.redComponent ?? -1
+            guard value < 0.02 || value > 0.98 else { fatalError("Blended pixel at the seam (x \(x): \(value))") }
+        }
         _ = rightView
     }
 
