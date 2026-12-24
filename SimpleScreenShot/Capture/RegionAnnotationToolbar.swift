@@ -11,6 +11,7 @@ struct RegionAnnotationToolbar: View {
     @State private var recognizedText = ""
     @State private var isRecognizing = false
     @State private var note: String?
+    @AppStorage(RegionReturnBehavior.key) private var returnBehavior = "copy"
     private let colors: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .black, .white]
     private let colorNames = ["Red", "Orange", "Yellow", "Green", "Blue", "Black", "White"]
 
@@ -126,12 +127,23 @@ struct RegionAnnotationToolbar: View {
             Button("Copy", systemImage: "doc.on.doc", action: copy)
                 .fixedSize()
                 .keyboardShortcut("c", modifiers: .command)
-            Button("Capture", systemImage: "checkmark", action: capture)
+                .help("Copy with your annotations and keep the selection open (⌘C)")
+            Button(finishTitle, systemImage: "checkmark", action: capture)
                 .fixedSize()
                 .keyboardShortcut(.return, modifiers: [])
                 .buttonStyle(.borderedProminent)
+                .help("\(finishTitle) (Return). Change this in Settings › Capture.")
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// What Return does, as set in Settings › Capture (copying by default).
+    private var finishTitle: String {
+        switch returnBehavior {
+        case "edit": "Open in Editor"
+        case "save": "Save…"
+        default: "Copy & Close"
+        }
     }
 
     private var textPanel: some View {

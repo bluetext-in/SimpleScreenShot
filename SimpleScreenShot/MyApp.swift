@@ -32,13 +32,12 @@ struct MyApp: App {
         .defaultSize(width: 900, height: 600)
         .windowResizability(.contentMinSize)
 
-        // A small monochrome template glyph, like the system's own menu bar items.
-        // It mirrors the app icon (viewfinder corners with a centre dot).
+        // The app icon in miniature and in colour, drawn at menu bar size (see MenuBarIcon).
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             CaptureMenuView()
                 .environment(appState)
         } label: {
-            Image(systemName: "dot.viewfinder")
+            Image(nsImage: MenuBarIcon.image)
                 .accessibilityLabel("SimpleScreenShot")
         }
 

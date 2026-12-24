@@ -14,6 +14,7 @@ struct SettingsView: View {
     #endif
     @AppStorage("defaultCaptureMode") private var defaultCaptureMode = "region"
     @AppStorage("captureBehavior") private var captureBehavior = "edit"
+    @AppStorage(RegionReturnBehavior.key) private var regionCaptureBehavior = "copy"
     @AppStorage("annotationRed") private var red = 1.0
     @AppStorage("annotationGreen") private var green = 0.23
     @AppStorage("annotationBlue") private var blue = 0.19
@@ -103,11 +104,18 @@ struct SettingsView: View {
                             selectionBlue = rgb.blueComponent
                         }
                     ), supportsOpacity: false)
-                    Picker("After capture", selection: $captureBehavior) {
+                    Picker("Return in a region selection", selection: $regionCaptureBehavior) {
+                        Text("Copy and Close").tag("copy")
+                        Text("Open Editor").tag("edit")
+                        Text("Show Save Dialog").tag("save")
+                    }
+                    note("Annotations you add in the selection are included. ⌘C copies without closing the selection.")
+                    Picker("After other captures", selection: $captureBehavior) {
                         Text("Open Editor").tag("edit")
                         Text("Copy Immediately").tag("copy")
                         Text("Show Save Dialog").tag("save")
                     }
+                    note("Window, Full Screen and All Displays. Full Screen to Clipboard always copies.")
                 }
             }
 

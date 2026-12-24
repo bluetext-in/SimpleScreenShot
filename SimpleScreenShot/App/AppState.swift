@@ -187,8 +187,9 @@ final class AppState {
         run(behavior: "copy") { try await self.screenshotManager.captureFullScreen() }
     }
 
+    /// Finishes as set for Return in a region selection (copying by default), not as other captures.
     func captureRegion() {
-        runResult { try await self.screenshotManager.captureRegion() }
+        runResult(behavior: RegionReturnBehavior.current) { try await self.screenshotManager.captureRegion() }
     }
 
     func captureWindow(id: CGWindowID) {

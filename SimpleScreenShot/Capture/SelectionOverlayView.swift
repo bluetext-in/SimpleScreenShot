@@ -494,9 +494,14 @@ final class SelectionOverlayView: NSView {
         if session.labelDisplayID == display.id {
             let size = session.pixelSize
             let showDimensions = defaults.object(forKey: "showSelectionDimensions") as? Bool ?? true
+            let action = switch RegionReturnBehavior.current {
+            case "edit": "edit"
+            case "save": "save"
+            default: "copy"
+            }
             let label = session.message ?? (showDimensions
-                ? "\(Int(size.width)) × \(Int(size.height)) px · Return to capture · Esc to cancel"
-                : "Return to capture · Esc to cancel")
+                ? "\(Int(size.width)) × \(Int(size.height)) px · Return to \(action) · Esc to cancel"
+                : "Return to \(action) · Esc to cancel")
             drawLabel(label, at: CGPoint(x: max(4, selection.minX), y: max(4, selection.minY - 28)))
         }
     }

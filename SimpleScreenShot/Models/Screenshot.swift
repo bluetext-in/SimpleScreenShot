@@ -15,6 +15,13 @@ struct CapturedScreenshot: Identifiable {
     }
 }
 
+/// What Return does in a region selection (Settings › Capture): "copy" (the default), "edit" or "save".
+/// Copying is the default because the annotations were already made in the selection itself.
+enum RegionReturnBehavior {
+    static let key = "regionCaptureBehavior"
+    static var current: String { UserDefaults.standard.string(forKey: key) ?? "copy" }
+}
+
 struct CaptureResult {
     let screenshot: CapturedScreenshot
     var document: AnnotationDocument?
