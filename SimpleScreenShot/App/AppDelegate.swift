@@ -7,7 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let quitRequest = Notification.Name("in.bluetext.app.simplescreenshot.quitOtherCopies")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // The Dock uses the bundle's AppIcon, so macOS can draw it at the right size and style.
+        // Set the Dock icon explicitly. macOS caches app icons by location and can keep showing a blank
+        // generic icon for a copy it first saw without one (for example an Xcode build folder). The image
+        // has the standard icon margins, so it sits in the Dock at the same size as other apps.
+        NSApplication.shared.applicationIconImage = AppIconImage.current
         #if !APPSTORE
         AppState.shared.updates.startAutomaticChecks()
         #endif
