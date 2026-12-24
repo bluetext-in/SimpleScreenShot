@@ -32,13 +32,19 @@ final class CaptureOverlayController {
                 MainActor.assumeIsolated { self?.finish(.displaysChanged) }
             }
             for snapshot in snapshots {
+                let frame = snapshot.screen.frame
+                // With `screen:`, the content rect is relative to that screen's bottom-left corner. Passing
+                // the global frame there offset every screen but the main one a second time, so their
+                // overlays ended up off screen and only the main screen could be selected. Create the
+                // panel at the screen's own origin, then place it in global coordinates.
                 let panel = SelectionPanel(
-                    contentRect: snapshot.screen.frame,
+                    contentRect: CGRect(origin: .zero, size: frame.size),
                     styleMask: [.borderless, .nonactivatingPanel],
                     backing: .buffered,
                     defer: false,
                     screen: snapshot.screen
                 )
+                panel.setFrame(frame, display: false)
                 panel.level = .screenSaver
                 panel.isOpaque = true
                 panel.hasShadow = false

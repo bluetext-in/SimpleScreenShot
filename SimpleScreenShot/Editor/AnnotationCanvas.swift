@@ -77,6 +77,58 @@ final class AnnotationCanvasView: NSView {
                       width: fitted.width, height: fitted.height)
     }
 
+    /// Image pixels per view point at the current zoom. Click targets and outlines are multiplied by it, so
+    /// they keep the same size on screen however much the image is shrunk or zoomed.
+    private var pixelsPerPoint: CGFloat {
+        let rect = imageRect
+        return rect.width > 0 ? document.cropRect.width / rect.width : 1
+    }
+
+    /// How much larger than their nominal size new annotations are made (stroke, text, blur, pixelation).
+    /// A capture shown smaller than its own size (full screen, all displays: often a tenth or less) would
+    /// otherwise get lines and text several times thinner and smaller than on a region capture, which
+    /// looks as if the tools did nothing. 1 when the image is shown at its own size or larger.
+    private var annotationScale: CGFloat {
+        let size = document.cropRect.size
+        guard bounds.width > 0, bounds.height > 0, size.width > 0, size.height > 0 else { return 1 }
+        // View points per image pixel when the image fits the canvas (zoom 1).
+        let fit = min(bounds.width / size.width, bounds.height / size.height)
+        let backing = window?.backingScaleFactor ?? 2
+        let scale = 1 / (fit * backing)
+        return scale.isFinite ? max(1, scale) : 1
+    }
+
+    /// A smaller copy of the screenshot for drawing on screen, when it is shown much smaller than its own
+    /// size. Resampling a full-screen or all-displays capture (tens of megapixels) on every mouse movement
+    /// made drawing and cropping lag. Copy and Save always use the original.
+    private var displayCopy: (scale: CGFloat, image: CGImage)?
+
+    private func displayImage(forViewScale viewScale: CGFloat) -> CGImage? {
+        let backing = window?.backingScaleFactor ?? 2
+        let needed = viewScale * backing  // device pixels per image pixel
+        guard needed > 0, needed.isFinite else { return nil }
+        // Powers of two, rounded up, so the copy is never blurrier than the screen and small zoom or
+        // window size changes reuse it.
+        let scale = pow(2, ceil(log2(needed)))
+        guard scale < 1 else { return nil }
+        if let displayCopy, displayCopy.scale == scale { return displayCopy.image }
+        let original = document.screenshot.image
+        let width = max(1, Int((CGFloat(original.width) * scale).rounded(.up)))
+        let height = max(1, Int((CGFloat(original.height) * scale).rounded(.up)))
+        let space = original.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
+        guard let space,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                ?? CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(original, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
+        displayCopy = (scale, image)
+        return image
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         NSColor.windowBackgroundColor.setFill()
         bounds.fill()
@@ -89,7 +141,8 @@ final class AnnotationCanvasView: NSView {
                         y: rect.height / document.cropRect.height)
         context.translateBy(x: -document.cropRect.minX, y: -document.cropRect.minY)
         do {
-            try AnnotationRenderer.draw(document, skippingEffectID: didDrag ? activeID : nil)
+            try AnnotationRenderer.draw(document, skippingEffectID: didDrag ? activeID : nil,
+                                        baseImage: displayImage(forViewScale: rect.width / document.cropRect.width))
         } catch {
             NSColor.systemRed.setFill()
             NSBezierPath(rect: document.cropRect).fill()
@@ -99,10 +152,11 @@ final class AnnotationCanvasView: NSView {
             }
         }
         if let selected = document.annotations.first(where: { $0.id == document.selectedID }) {
-            let border = NSBezierPath(rect: selected.bounds.insetBy(dx: -6, dy: -6))
+            let unit = document.cropRect.width / rect.width  // image pixels per view point
+            let border = NSBezierPath(rect: selected.bounds.insetBy(dx: -6 * unit, dy: -6 * unit))
             NSColor.controlAccentColor.setStroke()
-            border.lineWidth = 2 * document.cropRect.width / rect.width
-            border.setLineDash([6, 4], count: 2, phase: 0)
+            border.lineWidth = 2 * unit
+            border.setLineDash([6 * unit, 4 * unit], count: 2, phase: 0)
             border.stroke()
             let handle = selected.bounds
             let size = 10 * document.cropRect.width / rect.width
@@ -131,7 +185,9 @@ final class AnnotationCanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        guard let point = imagePoint(event) else { return }
+        // A crop may start beside the image (wide captures leave space above and below it), which makes
+        // cropping right up to an edge easy; other tools start only on the image.
+        guard let point = imagePoint(event, clamp: document.tool == .crop) else { return }
         start = point
         initial = document.annotations
         didDrag = false
@@ -140,7 +196,7 @@ final class AnnotationCanvasView: NSView {
         if document.tool == .select || document.tool == .eraser {
             if document.tool == .select,
                let selected = document.annotations.first(where: { $0.id == document.selectedID }) {
-                let tolerance = 10 * document.cropRect.width / imageRect.width
+                let tolerance = 10 * pixelsPerPoint
                 if abs(point.x - selected.bounds.maxX) <= tolerance &&
                     abs(point.y - selected.bounds.maxY) <= tolerance {
                     activeID = selected.id
@@ -148,7 +204,9 @@ final class AnnotationCanvasView: NSView {
                     return
                 }
             }
-            let hit = document.annotations.last { $0.bounds.insetBy(dx: -12, dy: -12).contains(point) }
+            // 12 points around each annotation on screen, whatever the image's scale.
+            let reach = 12 * pixelsPerPoint
+            let hit = document.annotations.last { $0.bounds.insetBy(dx: -reach, dy: -reach).contains(point) }
             document.selectedID = hit?.id
             if document.tool == .eraser { document.deleteSelected() }
             else if event.clickCount == 2, let hit, hit.tool == .text {
@@ -284,8 +342,10 @@ final class AnnotationCanvasView: NSView {
     }
 
     private func makeAnnotation(points: [CGPoint], text: String = "") -> Annotation {
-        Annotation(id: UUID(), tool: document.tool, points: points, color: document.color,
-                   thickness: document.thickness, fontSize: document.fontSize, text: text)
+        let scale = annotationScale
+        return Annotation(id: UUID(), tool: document.tool, points: points, color: document.color,
+                          thickness: document.thickness * scale, fontSize: document.fontSize * scale, text: text,
+                          effectScale: scale)
     }
 
     private func promptForText(initial: String) -> String? {
@@ -304,10 +364,12 @@ final class AnnotationCanvasView: NSView {
 
 @MainActor
 enum AnnotationRenderer {
-    static func draw(_ document: AnnotationDocument, skippingEffectID: UUID? = nil) throws {
+    /// Draws the screenshot and its annotations in image coordinates. `baseImage` is a smaller copy of the
+    /// screenshot to draw instead of the original (on screen only); it is stretched to the original's size.
+    static func draw(_ document: AnnotationDocument, skippingEffectID: UUID? = nil, baseImage: CGImage? = nil) throws {
         let image = document.screenshot.image
         let size = CGSize(width: image.width, height: image.height)
-        NSImage(cgImage: image, size: size)
+        NSImage(cgImage: baseImage ?? image, size: size)
             .draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .copy,
                   fraction: 1, respectFlipped: true, hints: nil)
         for annotation in document.annotations {

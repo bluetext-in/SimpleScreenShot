@@ -66,6 +66,10 @@ struct Annotation: Identifiable {
     let thickness: CGFloat
     var fontSize: CGFloat
     var text: String
+    /// How much stronger than nominal a blur or pixelation is. Like stroke width and text size, it grows on
+    /// captures the editor shows shrunk (full screen, all displays), so the effect looks the same as on a
+    /// region capture instead of nearly invisible.
+    var effectScale: CGFloat = 1
 
     var bounds: CGRect {
         guard let first = points.first else { return .zero }
@@ -201,10 +205,11 @@ final class AnnotationDocument: Identifiable {
         if let cached = effectCache[annotation.id], cached.0 == rect { return cached.1 }
         let source = CIImage(cgImage: image).clampedToExtent()
         let processed: CIImage
+        let strength = max(1, annotation.effectScale)
         if annotation.tool == .blur {
-            processed = source.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 12])
+            processed = source.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 12 * strength])
         } else {
-            processed = source.applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: 18])
+            processed = source.applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: 18 * strength])
         }
         let ciRect = CGRect(x: rect.minX, y: CGFloat(image.height) - rect.maxY,
                             width: rect.width, height: rect.height)
