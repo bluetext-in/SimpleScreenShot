@@ -1,4 +1,7 @@
 import SwiftUI
+#if APPSTORE
+import StoreKit
+#endif
 
 /// The main window: capture panel on the left (scrolls on its own), latest capture on the right,
 /// and a slim ad / support bar at the bottom. Narrow windows stack the two panes in one scroll view.
@@ -461,11 +464,25 @@ struct MainView: View {
 
     // MARK: - Footer
 
+    /// The ad bar. Supporters (App Store build) don't see it at all.
+    @ViewBuilder
     private var footer: some View {
+        #if APPSTORE
+        if !appState.supporter.isSupporter { footerBar }
+        #else
+        footerBar
+        #endif
+    }
+
+    private var footerBar: some View {
         HStack(spacing: 12) {
+            #if APPSTORE
+            AdBannerView(showsInfo: $showsAdInfo, removeAds: { removeAds() })
+            Spacer(minLength: 8)
+            removeAdsButton
+            #else
             AdBannerView(showsInfo: $showsAdInfo)
             Spacer(minLength: 8)
-            #if !APPSTORE
             supportMenu
             #endif
         }
@@ -475,6 +492,31 @@ struct MainView: View {
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
+
+    #if APPSTORE
+    private var removeAdsButton: some View {
+        let supporter = appState.supporter
+        return Button {
+            removeAds()
+        } label: {
+            Label("Remove Ads", systemImage: "heart")
+        }
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .disabled(supporter.isPurchasing)
+        .help(supporter.product.map {
+            "Become a Supporter for \($0.displayPrice): a one-time purchase that removes the ad bar and supports development."
+        } ?? "Become a Supporter: a one-time purchase that removes the ad bar and supports development.")
+        .task { await supporter.loadProduct() }
+    }
+
+    private func removeAds() {
+        Task {
+            await appState.supporter.purchase()
+            if let message = appState.supporter.message { appState.statusMessage = message }
+        }
+    }
+    #endif
 
     #if !APPSTORE
     private var supportMenu: some View {

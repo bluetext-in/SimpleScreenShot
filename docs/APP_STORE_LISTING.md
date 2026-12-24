@@ -61,7 +61,7 @@ SCREENSHOT AND CLIPBOARD HISTORY
 Browse and search past screenshots, then select several at once to copy, save to a folder, show in Finder or delete. Optional clipboard history keeps what you copy so you can find it again, with sorting, search and multi-select.
 
 PRIVATE BY DESIGN
-Screenshots are processed and stored only on your Mac. There is no cloud, no account and no analytics. Screen Recording permission is used only to take the screenshots you ask for. The small ad banner is built into the app and is never personalised or tracked.
+Screenshots are processed and stored only on your Mac. There is no cloud, no account and no analytics. Screen Recording permission is used only to take the screenshots you ask for. The small ad banner is built into the app and is never personalised or tracked, and a one-time Supporter purchase removes it.
 
 LIVES IN YOUR MENU BAR
 Quick access from the menu bar, launch at login, light and dark mode, and keyboard-friendly controls.
@@ -83,13 +83,13 @@ First App Store release (with text recognition and a color picker): region, wind
 - On full-screen and all-displays captures, arrows, shapes, text, blur and pixelation are now drawn at a clearly visible size, and editing these large images is smoother.
 - Screenshot History: select several screenshots to copy, save to a folder, show in Finder or delete them.
 - Clipboard History: select several items to copy them back together, copy their combined text, or delete them.
-- A small, clearly labelled ad at the bottom of the main window. Ads are bundled with the app, not personalised and not tracked; use ⓘ to learn more or report one.
+- A small, clearly labelled ad at the bottom of the main window. Ads are bundled with the app, not personalised and not tracked; use ⓘ to learn more or report one. Become a Supporter with a one-time purchase to remove it.
 - Press Return in a region selection to copy it, with your annotations, and close it, ready to paste.
 - A new app icon, and a small colour version of it in the menu bar.
 
 ## App Review notes
 
-SimpleScreenShot takes screenshots, so it needs Screen Recording permission; the capture tiles stay disabled until it is granted. To test: (1) Open the app. On first launch a welcome sheet appears; click Get Started. Clipboard history is optional, stays on this Mac, and can be turned off on that sheet or in Settings → History. (2) Click Request Access in the notice at the top of the main window and allow access in the macOS prompt. If the prompt was already answered, Request Access opens System Settings → Privacy & Security → Screen & System Audio Recording instead; turn on SimpleScreenShot there. Choose Quit & Reopen if macOS asks. (3) Click the Region tile (or press Return), drag over any area and press Return; the selection is copied to the clipboard and shown in the main window (Settings → Capture can open the editor instead). The optional tips (consumable in-app purchases) are in Settings → Support and in the Leave a tip box at the bottom of the main window's left panel (scroll down). The app makes no network connections in this build and needs no account or sign-in. The banner at the bottom of the main window is a bundled house ad; its ⓘ button shows About This Ad and Report This Ad….
+SimpleScreenShot takes screenshots, so it needs Screen Recording permission; the capture tiles stay disabled until it is granted. To test: (1) Open the app. On first launch a welcome sheet appears; click Get Started. Clipboard history is optional, stays on this Mac, and can be turned off on that sheet or in Settings → History. (2) Click Request Access in the notice at the top of the main window and allow access in the macOS prompt. If the prompt was already answered, Request Access opens System Settings → Privacy & Security → Screen & System Audio Recording instead; turn on SimpleScreenShot there. Choose Quit & Reopen if macOS asks. (3) Click the Region tile (or press Return), drag over any area and press Return; the selection is copied to the clipboard and shown in the main window (Settings → Capture can open the editor instead). The in-app purchases are three optional tips (consumable) and Supporter (non-consumable, removes the ad bar). They are in Settings → Support and in the Support SimpleScreenShot box at the bottom of the main window's left panel (scroll down); Supporter is also the Remove Ads button at the bottom right of the main window and in the ad's ⓘ popover. Restore Purchases is in both places that offer it. The app makes no network connections in this build and needs no account or sign-in. The banner at the bottom of the main window is a bundled house ad; its ⓘ button shows About This Ad and Report This Ad….
 
 ## App Privacy answers
 
@@ -109,16 +109,17 @@ Accepted sizes: 1280×800, 1440×900, 2560×1600 or 2880×1800. Up to 10, at lea
 
 **Still needed**, because these need a clean capture of your own: the Screenshot History window with several items selected, the region selection with its toolbar, and the editor with an annotated image. Use a plain desktop or a neutral photo, with no terminal, chat or personal data visible, then run the generator in `Tools/MakeStoreScreenshots.swift` (usage is at the top of the file).
 
-## Tip jar (in-app purchases)
+## Tip jar and Supporter (in-app purchases)
 
-The App Store build offers optional tips through StoreKit; the donation links are not included. In App Store Connect, under the app's In-App Purchases, create three **Consumable** products with exactly these Product IDs:
+The App Store build offers optional tips and a one-time Supporter purchase through StoreKit; the donation links are not included. In App Store Connect, under the app's In-App Purchases, create three **Consumable** products and one **Non-Consumable** product with exactly these Product IDs:
 
 | Product ID | Suggested name | Suggested price |
 | --- | --- | --- |
 | `in.bluetext.app.simplescreenshot.tip.small` | Small Tip | $0.99 |
 | `in.bluetext.app.simplescreenshot.tip.medium` | Medium Tip | $4.99 |
 | `in.bluetext.app.simplescreenshot.tip.large` | Large Tip | $9.99 |
+| `in.bluetext.app.simplescreenshot.supporter` (Non-Consumable) | Supporter | $2.99 |
 
-Each needs a display name, a description and a review screenshot (the tip jar box in the main window). The Paid Apps Agreement plus banking and tax details must be active, and the products must be attached to the version you submit. Tips unlock nothing, which is what keeps this inside guideline 3.1.1.
+Each needs a display name, a description and a review screenshot (the Support SimpleScreenShot box in the main window). Suggested Supporter description: "Removes the ad bar for good and supports development." The Paid Apps Agreement plus banking and tax details must be active, and the products must be attached to the version you submit. Tips unlock nothing; Supporter unlocks only the removal of the ad bar, and Restore Purchases brings it back on another Mac. Both go through In-App Purchase, which keeps them inside guideline 3.1.1.
 
 To test locally without any App Store Connect setup, build the App Store variant in Xcode (add `APPSTORE` to Active Compilation Conditions), then Product > Scheme > Edit Scheme > Run > Options > StoreKit Configuration > `SimpleScreenShot.storekit`.

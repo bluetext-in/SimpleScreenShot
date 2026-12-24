@@ -12,6 +12,9 @@ final class AppState {
     let shortcuts = ShortcutManager()
     #if !APPSTORE
     let updates = UpdateChecker()
+    #else
+    /// The one-time Supporter purchase that removes the ad bar.
+    let supporter = SupporterStore()
     #endif
     var openMainWindow: (() -> Void)?
     var openClipboardHistory: (() -> Void)?

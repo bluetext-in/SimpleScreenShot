@@ -2,8 +2,9 @@
 import SwiftUI
 import StoreKit
 
-/// Optional tips via in-app purchase (App Store variant).
+/// Optional tips, and the one-time Supporter purchase that removes the ad bar (App Store variant).
 struct TipJarView: View {
+    @Environment(AppState.self) private var appState
     @State private var tips = TipJarService()
 
     var body: some View {
@@ -28,15 +29,57 @@ struct TipJarView: View {
                 if let message = tips.message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                 }
+                Divider()
+                supporter
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            Label("Leave a tip", systemImage: "heart.fill")
+            Label("Support SimpleScreenShot", systemImage: "heart.fill")
                 .font(.headline)
                 .foregroundStyle(.pink)
         }
-        .task { await tips.loadProducts() }
+        .task {
+            await tips.loadProducts()
+            await appState.supporter.loadProduct()
+        }
+    }
+
+    @ViewBuilder
+    private var supporter: some View {
+        let store = appState.supporter
+        if store.isSupporter {
+            Label("You’re a Supporter. Thank you! The ad bar is gone.", systemImage: "checkmark.seal.fill")
+                .font(.callout)
+                .foregroundStyle(.green)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("Become a Supporter to remove the ad bar for good, with a one-time purchase.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                Task { await store.purchase() }
+            } label: {
+                Text(store.product.map { "Become a Supporter \($0.displayPrice)" } ?? "Become a Supporter")
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+            }
+            .disabled(store.isPurchasing)
+        }
+        Button("Restore Purchases") {
+            Task { await store.restore() }
+        }
+        .buttonStyle(.link)
+        .font(.caption)
+        .disabled(store.isRestoring)
+        .help("Restore the Supporter purchase made with your Apple Account, for example on another Mac")
+        if let message = store.message {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var tipButtons: some View {

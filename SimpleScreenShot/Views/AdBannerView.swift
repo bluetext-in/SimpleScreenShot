@@ -2,17 +2,22 @@ import SwiftUI
 
 /// One sponsor message for the banner at the bottom of the main window.
 ///
-/// The ads are bundled with the app: nothing is downloaded, nothing is personalised and clicks are
-/// not tracked. Clicking an ad only opens its link in the browser or mail app.
-/// Ad networks such as AdMob do not support macOS apps, so this is a direct-sold / house-ad slot.
+/// The ads are bundled with the app: nothing is downloaded, nothing is personalised and the app doesn't
+/// track clicks. Clicking an ad only opens its link in the browser or mail app.
+/// Ad networks such as AdMob do not support macOS apps, so this is a direct-sold / house-ad slot:
+/// see docs/SPONSORS.md for selling it and adding a sponsor.
 struct SponsoredAd: Identifiable, Equatable {
     let id: String
     let title: String
     let message: String
+    /// SF Symbol shown before the title when there is no logo.
     let symbol: String
+    /// The sponsor's link. A sponsor may give a link with their own campaign tags (utm_…) to count visits.
     let url: URL
     /// Tooltip that says where the click goes.
     let destination: String
+    /// Name of a logo image in the asset catalog, shown instead of `symbol` (about 16 pt tall).
+    var logo: String? = nil
 
     /// Edit this list to change the banner. Ads rotate in this order.
     /// The "Advertise here" slot is left out of the App Store build, where App Review can treat it
@@ -52,6 +57,8 @@ struct SponsoredAd: Identifiable, Equatable {
 struct AdBannerView: View {
     /// Whether "About This Ad" is showing. Owned by the window, so it can pause its own shortcuts.
     @Binding var showsInfo: Bool
+    /// Offers the Supporter purchase in "About This Ad" (App Store build).
+    var removeAds: (() -> Void)? = nil
     var ads: [SponsoredAd] = SponsoredAd.all
     var interval: Duration = .seconds(30)
     @State private var index = 0
@@ -71,8 +78,16 @@ struct AdBannerView: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .overlay(Capsule().strokeBorder(.secondary.opacity(0.5), lineWidth: 0.5))
-                        Image(systemName: ad.symbol)
-                            .foregroundStyle(.tint)
+                        if let logo = ad.logo, let image = NSImage(named: logo) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 16)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: ad.symbol)
+                                .foregroundStyle(.tint)
+                        }
                         Text(ad.title)
                             .fontWeight(.semibold)
                             .layoutPriority(1)
@@ -106,10 +121,15 @@ struct AdBannerView: View {
                 .help("About this ad")
                 .accessibilityLabel("About this ad")
                 .popover(isPresented: $showsInfo, arrowEdge: .top) {
-                    AdInfoView(ad: ad) {
+                    AdInfoView(ad: ad, report: {
                         showsInfo = false
                         openURL(ad.reportURL)
-                    }
+                    }, removeAds: removeAds.map { remove in
+                        {
+                            showsInfo = false
+                            remove()
+                        }
+                    })
                 }
             }
             .onHover { isHovering = $0 }
@@ -136,11 +156,12 @@ struct AdBannerView: View {
 private struct AdInfoView: View {
     let ad: SponsoredAd
     let report: () -> Void
+    var removeAds: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("About This Ad").font(.headline)
-            Text("Ads in SimpleScreenShot are chosen by the developer and are the same for everyone. No information about you is used to pick them, nothing is downloaded, and clicks are not tracked.")
+            Text("Ads in SimpleScreenShot are chosen by the developer and are the same for everyone. No information about you is used to pick them, nothing is downloaded, and the app doesn’t track clicks. An advertiser’s website may count visits that come from the app.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -151,6 +172,10 @@ private struct AdInfoView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             HStack {
+                if let removeAds {
+                    Button("Remove Ads…", action: removeAds)
+                        .help("Become a Supporter: a one-time purchase that removes the ad bar")
+                }
                 Spacer()
                 Button("Report This Ad…", action: report)
             }

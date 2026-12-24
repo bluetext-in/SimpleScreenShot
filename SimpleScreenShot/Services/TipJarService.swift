@@ -24,10 +24,11 @@ final class TipJarService {
     @ObservationIgnored nonisolated(unsafe) private var updatesTask: Task<Void, Never>?
 
     init() {
-        // Finish any transactions that complete outside a purchase call (e.g. Ask to Buy).
+        // Finish tip transactions that complete outside a purchase call (e.g. Ask to Buy). The Supporter
+        // purchase is SupporterStore's to handle.
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
-                if case .verified(let transaction) = result {
+                if case .verified(let transaction) = result, Self.productIDs.contains(transaction.productID) {
                     await transaction.finish()
                     self?.message = "Thank you for your support!"
                 }
@@ -46,8 +47,8 @@ final class TipJarService {
             products = loaded.sorted { $0.price < $1.price }
             loadFailed = products.isEmpty
         } catch {
+            // TipJarView says so already ("Tips are not available right now.").
             loadFailed = true
-            message = "Tips are unavailable right now."
         }
     }
 
