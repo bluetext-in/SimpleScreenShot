@@ -29,6 +29,37 @@ final class ScreenshotManager {
         return CapturedScreenshot(image: image, source: name, capturedAt: Date())
     }
 
+    /// Captures every connected display at once, as one image (like ⇧⌘3, but in a single file).
+    func captureAllDisplays() async throws -> CapturedScreenshot {
+        let ids = NSScreen.screens.compactMap(\.displayID)
+        return try await captureDisplays(ids: ids, name: ids.count > 1 ? "All Displays" : nil)
+    }
+
+    /// Captures the given displays at the same moment. One display gives its own image; several are
+    /// stitched into one image that keeps their real arrangement. `name` overrides the source label.
+    func captureDisplays(ids: [CGDirectDisplayID], name: String? = nil) async throws -> CapturedScreenshot {
+        try ensurePermission()
+        guard !ids.isEmpty else { throw CaptureError.noDisplays }
+        let captures = try await service.captureDisplays(ids: ids)
+        guard captures.count == ids.count, let first = captures.first else { throw CaptureError.displayNotFound }
+        if captures.count == 1 {
+            return CapturedScreenshot(image: first.image, source: name ?? first.name, capturedAt: Date())
+        }
+        // Lay the images out with the frames they were sized from, so a display change during the
+        // capture cannot stretch an image into a different shape.
+        let scale = captures.map(\.scale).max() ?? 2
+        guard let layout = CaptureGeometry.stitchedLayout(frames: captures.map(\.frame), scale: scale),
+              let combined = CaptureGeometry.stitch(captures.map(\.image), layout: layout) else {
+            throw CaptureError.captureFailed("The combined image could not be created.")
+        }
+        return CapturedScreenshot(image: combined, source: name ?? "\(captures.count) Displays", capturedAt: Date())
+    }
+
+    /// The front window of an app, for the window shortcut. See `ScreenCaptureService.frontWindow`.
+    func frontWindow(ofProcess processID: pid_t) -> (id: CGWindowID, title: String)? {
+        service.frontWindow(ofProcess: processID)
+    }
+
     func captureWindow(id: CGWindowID, title: String) async throws -> CapturedScreenshot {
         try ensurePermission()
         let image = try await service.captureWindow(id: id)

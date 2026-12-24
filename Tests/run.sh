@@ -9,6 +9,9 @@ xcrun swiftc -parse-as-library -swift-version 5 \
     SimpleScreenShot/Capture/CaptureOverlayController.swift \
     SimpleScreenShot/Capture/SelectionOverlayView.swift \
     SimpleScreenShot/Capture/RegionAnnotationToolbar.swift \
+    SimpleScreenShot/Views/ToolIconLabel.swift \
+    SimpleScreenShot/Services/ScreenColorPicker.swift \
+    SimpleScreenShot/Services/TextRecognitionService.swift \
     SimpleScreenShot/Editor/AnnotationDocument.swift \
     SimpleScreenShot/Editor/AnnotationCanvas.swift \
     SimpleScreenShot/Services/SaveLocationService.swift \

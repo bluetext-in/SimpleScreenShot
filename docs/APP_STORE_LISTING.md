@@ -4,14 +4,13 @@ Copy-paste text for App Store Connect. Every feature below exists in the app tod
 
 ## Before you submit: things that can get the app rejected
 
-1. **Donation links.** The main window and Settings → Support link to Ko-fi, Razorpay and UPI. Apple's rules (guideline 3.1.1) do not allow a for-profit developer to ask for donations or tips outside In-App Purchase. Ship the App Store build **without** the donation box and Support tab. Keep them in the GitHub build.
-2. **Update check.** Mac App Store apps are updated by the App Store, so an in-app update checker is not allowed there. Ship the App Store build **without** it. It is only for the GitHub download.
+1. **Donation links.** The GitHub build links to Ko-fi, Razorpay and BlueTEXT Support (bluetextin.stck.me), and copies a UPI ID, from the main window's **Donate** menu (bottom right) and Settings → Support. Apple's rules (guideline 3.1.1) do not allow a for-profit developer to ask for donations or tips outside In-App Purchase. The `APPSTORE` build flag compiles these out (`bash Tools/build_release.sh archive` sets it); the App Store build offers the StoreKit tip jar instead.
+2. **Update check.** Mac App Store apps are updated by the App Store, so an in-app update checker is not allowed there. The `APPSTORE` flag compiles it out too. It is only for the GitHub download.
 3. **Screen Recording.** Say in the review notes that the permission is needed for screenshots (text below).
 4. **Support URL.** App Store Connect needs a public web page, not just an email address.
-5. **Privacy policy.** https://bluetext.in/assets/nav/privacy currently describes website analytics and ads. Add a section stating that SimpleScreenShot processes everything on the device and collects nothing.
+5. **Privacy policy.** https://bluetext.in/assets/nav/privacy currently describes website analytics and ads. Add a section stating that SimpleScreenShot processes everything on the device and collects nothing, and that its in-app ad banner is bundled, not personalised and not tracked.
 6. **Name.** Do not use another product's name (for example Lightshot) in the title, subtitle, keywords or description.
-
-A clean way to do 1 and 2 is a build flag, for example `APPSTORE`, that compiles those parts out. I have not added it yet.
+7. **Ads (guideline 2.5.18).** The main window shows a small house-ad banner at the bottom, labelled "Ad". Its ⓘ button shows "About This Ad" (the ads are the same for everyone; no information about the user is used) and "Report This Ad…", which the guideline requires. Ads only open a link in the browser or mail app; nothing is downloaded or tracked. The "Advertise here" house ad is left out of `APPSTORE` builds, so reviewers don't see placeholder content. Keep the ads appropriate for a 4+ rating and answer any advertising question in the age-rating questionnaire with "Yes".
 
 ## App information
 
@@ -37,7 +36,10 @@ Capture any region, window or display, mark it up, and copy or save it in second
 SimpleScreenShot is a fast, native screenshot app for macOS. Capture, annotate, copy. Everything happens on your Mac, with no account, no upload and no tracking.
 
 CAPTURE ANYTHING
-Drag to select a region, or capture a full screen, a single window or a chosen display. Multiple monitors and Retina displays are supported.
+Drag to select a region, or capture a single window, the screen you are on, or every display at once. Multiple monitors and Retina displays are supported.
+
+ALL YOUR DISPLAYS IN ONE IMAGE
+Capture every connected display at the same moment, combined into one image laid out like your real arrangement. Or choose just the displays you want.
 
 PRECISE SELECTION
 See live pixel dimensions, move and resize the selection with handles or the arrow keys, and press Escape to cancel. The overlay never appears in your screenshot.
@@ -53,13 +55,13 @@ COPY OR SAVE
 Press Command-C to copy the finished image, or save it as PNG, JPEG or PDF to a folder you choose with automatic timestamped names.
 
 YOUR SHORTCUTS
-Assign your own global keyboard shortcuts for region, full screen, window, full screen straight to the clipboard, and clipboard history. macOS shortcut conflicts are detected.
+Assign your own global keyboard shortcuts for region, full screen, all displays, the front window, full screen straight to the clipboard, and clipboard history. macOS shortcut conflicts are detected.
 
 SCREENSHOT AND CLIPBOARD HISTORY
-Browse, search, copy, reveal and delete past screenshots. Optional clipboard history keeps what you copy so you can find it again, with sorting and search.
+Browse and search past screenshots, then select several at once to copy, save to a folder, show in Finder or delete. Optional clipboard history keeps what you copy so you can find it again, with sorting, search and multi-select.
 
 PRIVATE BY DESIGN
-Screenshots are processed and stored only on your Mac. There is no cloud, no account and no analytics. Screen Recording permission is used only to take the screenshots you ask for.
+Screenshots are processed and stored only on your Mac. There is no cloud, no account and no analytics. Screen Recording permission is used only to take the screenshots you ask for. The small ad banner is built into the app and is never personalised or tracked.
 
 LIVES IN YOUR MENU BAR
 Quick access from the menu bar, launch at login, light and dark mode, and keyboard-friendly controls.
@@ -72,9 +74,19 @@ screenshot,screen capture,annotate,markup,blur,OCR,color picker,clipboard,snip,c
 
 First App Store release (with text recognition and a color picker): region, window and display capture, annotation tools with undo and redo, copy and save as PNG, JPEG or PDF, custom global shortcuts, screenshot history and clipboard history.
 
+## What's New (1.2.0)
+
+- Capture all displays at once, in one image laid out like your real arrangement, or pick the displays you want. New Capture All Displays shortcut and Shortcuts action.
+- A cleaner main window: capture tiles (press Return for your default), a panel that scrolls in small windows, and a larger preview with Edit, Copy and Save.
+- The window shortcut now captures the front window of the app you are using.
+- Screenshot History: select several screenshots to copy, save to a folder, show in Finder or delete them.
+- Clipboard History: select several items to copy them back together, copy their combined text, or delete them.
+- A small, clearly labelled ad at the bottom of the main window. Ads are bundled with the app, not personalised and not tracked; use ⓘ to learn more or report one.
+- A simpler menu bar icon and app icon.
+
 ## App Review notes
 
-SimpleScreenShot takes screenshots, so macOS asks for Screen Recording permission the first time you capture. To test: open the app, click Capture Region, grant the permission in System Settings → Privacy & Security → Screen & System Audio Recording, reopen the app if macOS asks, then drag over any area and press Return. The app makes no network connections in this build and needs no account or sign-in.
+SimpleScreenShot takes screenshots, so it needs Screen Recording permission; the capture tiles stay disabled until it is granted. To test: (1) Open the app. On first launch a welcome sheet appears; click Get Started. Clipboard history is optional, stays on this Mac, and can be turned off on that sheet or in Settings → History. (2) Click Request Access in the notice at the top of the main window and allow access in the macOS prompt. If the prompt was already answered, Request Access opens System Settings → Privacy & Security → Screen & System Audio Recording instead; turn on SimpleScreenShot there. Choose Quit & Reopen if macOS asks. (3) Click the Region tile (or press Return), drag over any area and press Return; the editor opens. The optional tips (consumable in-app purchases) are in Settings → Support and in the Leave a tip box at the bottom of the main window's left panel (scroll down). The app makes no network connections in this build and needs no account or sign-in. The banner at the bottom of the main window is a bundled house ad; its ⓘ button shows About This Ad and Report This Ad….
 
 ## App Privacy answers
 
@@ -84,15 +96,15 @@ SimpleScreenShot takes screenshots, so macOS asks for Screen Recording permissio
 
 ## Screenshots (Mac, 16:10)
 
-Accepted sizes: 1280×800, 1440×900, 2560×1600 or 2880×1800. Up to 10, at least 1. Ready-made 2880×1800 frames:
+Accepted sizes: 1280×800, 1440×900, 2560×1600 or 2880×1800. Up to 10, at least 1. Screenshots must match the version you submit (guideline 2.3), so retake the outdated ones before submitting 1.2.0:
 
-| File | Headline |
-|---|---|
-| docs/screenshots/01-capture.png | Capture anything in a click |
-| docs/screenshots/02-shortcuts.png | Shortcuts that fit your fingers |
-| docs/screenshots/03-history.png | Screenshot and clipboard history |
+| File | Headline | Status |
+|---|---|---|
+| docs/screenshots/01-capture.png | Capture anything in a click | Current (1.2.0 App Store build: capture tiles, Displays map, an All Displays capture, the library and the ad bar; the tip jar is further down the panel, out of view) |
+| docs/screenshots/02-shortcuts.png | Shortcuts that fit your fingers | **Retake.** It lacks the Capture All Displays and Capture Front Window rows. |
+| docs/screenshots/03-history.png | Screenshot and clipboard history | Current |
 
-**Still needed**, because these need a clean capture of your own: the region selection with its toolbar, and the editor with an annotated image. Use a plain desktop or a neutral photo, with no terminal, chat or personal data visible, then run the generator in `Tools/MakeStoreScreenshots.swift` (usage is at the top of the file).
+**Still needed**, because these need a clean capture of your own: the Screenshot History window with several items selected, the region selection with its toolbar, and the editor with an annotated image. Use a plain desktop or a neutral photo, with no terminal, chat or personal data visible, then run the generator in `Tools/MakeStoreScreenshots.swift` (usage is at the top of the file).
 
 ## Tip jar (in-app purchases)
 

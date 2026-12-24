@@ -106,6 +106,9 @@ final class AnnotationDocument: Identifiable {
     var feedbackIsError = false
     private(set) var hasUnexportedChanges = false
     private(set) var revision: UInt64 = 0
+    /// The Screenshot History entry this image came from or was stored as, if any. Lets the editor say
+    /// truthfully whether closing it loses only the annotations or the screenshot itself.
+    @ObservationIgnored var historyEntryID: UUID?
     @ObservationIgnored private var effectCache: [UUID: (CGRect, CGImage)] = [:]
     @ObservationIgnored private let imageContext = CIContext(options: nil)
     private var undoStack: [EditingState] = []

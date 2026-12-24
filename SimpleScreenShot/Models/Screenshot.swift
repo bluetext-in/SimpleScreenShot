@@ -23,11 +23,29 @@ struct CaptureResult {
 struct DisplayOption: Identifiable, Hashable {
     let id: CGDirectDisplayID
     let name: String
+    /// Frame in global AppKit coordinates (points, bottom-left origin), so arrangement changes
+    /// in System Settings › Displays are noticed.
+    var frame: CGRect = .zero
+    /// Native size in pixels.
+    var pixelSize: CGSize = .zero
+
+    static func == (lhs: DisplayOption, rhs: DisplayOption) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.frame == rhs.frame && lhs.pixelSize == rhs.pixelSize
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
 }
 
 struct WindowOption: Identifiable, Hashable {
     let id: CGWindowID
+    /// "App — Window title", used in menus and as the capture's source name.
     let title: String
+    var appName: String = ""
+    var windowTitle: String = ""
+    /// Owning process, used to show the app's icon. 0 when unknown.
+    var processID: pid_t = 0
 }
 
 enum CaptureError: LocalizedError {
@@ -50,7 +68,7 @@ enum CaptureError: LocalizedError {
         case .noDisplays:
             return "No displays were found."
         case .displayNotFound:
-            return "The selected display is no longer connected. Refresh the display list and try again."
+            return "A display was disconnected or the display arrangement changed. Try again."
         case .windowNotFound:
             return "The selected window is no longer available. Refresh the window list and try again."
         case .captureFailed(let reason):

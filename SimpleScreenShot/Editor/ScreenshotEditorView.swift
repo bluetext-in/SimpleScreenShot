@@ -2,7 +2,14 @@ import SwiftUI
 
 struct ScreenshotEditorView: View {
     @Bindable var document: AnnotationDocument
+    /// False for an older screenshot (for example one opened from History). Its annotations only
+    /// live in this editor, so closing it with unexported changes asks first.
+    var isLatestCapture = true
+    /// Whether the original is still in Screenshot History, asked when closing with unexported changes.
+    var isKeptInHistory: () -> Bool = { true }
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmsClose = false
+    @State private var keepsOriginal = true
     @State private var message: String?
     @State private var error: String?
     @State private var isSaving = false
@@ -30,8 +37,16 @@ struct ScreenshotEditorView: View {
                     .help("Save the image as a file (⌘S)")
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(isSaving)
-                Button("Done") { dismiss() }
+                Button("Done") { close() }
                     .help("Close the editor")
+                    .confirmationDialog("Close without copying or saving?", isPresented: $confirmsClose) {
+                        Button("Close", role: .destructive) { dismiss() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(keepsOriginal
+                             ? "Your annotations on this screenshot will be lost. The original stays in History."
+                             : "Your annotations will be lost. This screenshot isn’t in History, so copy or save it first if you want to keep it.")
+                    }
             }
             .padding(12)
             Divider()
@@ -86,7 +101,8 @@ struct ScreenshotEditorView: View {
             }
             Divider()
             HStack {
-                Text("\(Int(document.cropRect.width)) × \(Int(document.cropRect.height)) px")
+                // Verbatim, so sizes read "2880 × 1800" like the main window (no thousands separators).
+                Text(verbatim: "\(Int(document.cropRect.width)) × \(Int(document.cropRect.height)) px")
                 Spacer()
                 Text(document.tool.title)
                 if let message { Text(message).foregroundStyle(.secondary) }
@@ -109,6 +125,9 @@ struct ScreenshotEditorView: View {
             .padding(10)
         }
         .frame(minWidth: 800, minHeight: 600)
+        // Escape closes the sheet like Done, so it asks first too; without these it would close at once.
+        .interactiveDismissDisabled(!isLatestCapture && document.hasUnexportedChanges)
+        .onExitCommand { close() }
         .alert("Export Failed", isPresented: Binding(
             get: { error != nil },
             set: { if !$0 { error = nil } }
@@ -124,6 +143,15 @@ struct ScreenshotEditorView: View {
             Button("OK") { document.renderError = nil }
         } message: {
             Text(document.renderError ?? "")
+        }
+    }
+
+    private func close() {
+        if !isLatestCapture && document.hasUnexportedChanges {
+            keepsOriginal = isKeptInHistory()
+            confirmsClose = true
+        } else {
+            dismiss()
         }
     }
 

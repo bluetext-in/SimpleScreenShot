@@ -248,29 +248,126 @@ final class ClipboardHistoryService {
         }
     }
 
+    // MARK: - Copying back to the clipboard
+
+    /// Puts one saved item back on the clipboard with every format that was kept.
     func copy(_ entry: ClipboardHistoryEntry) async {
         do {
-            let payload = try await loadPayload(entry)
-            let items = try payload.items.map { saved in
-                let item = NSPasteboardItem()
-                for (type, data) in saved.representations {
-                    guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else {
-                        throw CocoaError(.fileWriteUnknown)
-                    }
-                }
-                return item
-            }
-            pasteboard.clearContents()
-            guard pasteboard.writeObjects(items) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            lastChangeCount = pasteboard.changeCount
+            let items = try await pasteboardItems(for: entry)
+            try write(items)
             errorMessage = nil
             statusMessage = "Copied from clipboard history."
         } catch {
             errorMessage = "Clipboard item could not be copied: \(error.localizedDescription)"
         }
     }
+
+    /// Copy All: puts every given item back on the clipboard as separate pasteboard items, in the given order.
+    /// Items whose saved copy cannot be read are skipped and reported. If none can be read, the clipboard is left alone.
+    func copy(_ entries: [ClipboardHistoryEntry]) async {
+        guard !entries.isEmpty else { return }
+        var items: [NSPasteboardItem] = []
+        var copied = 0
+        var firstError: (any Error)?
+        for entry in entries {
+            do {
+                items.append(contentsOf: try await pasteboardItems(for: entry))
+                copied += 1
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        guard copied > 0 else {
+            errorMessage = "The clipboard items could not be copied: \(Self.describe(firstError))"
+            return
+        }
+        do {
+            try write(items)
+        } catch {
+            errorMessage = "The clipboard items could not be copied: \(error.localizedDescription)"
+            return
+        }
+        if copied < entries.count {
+            errorMessage = "Copied \(copied) of \(entries.count) items. The others could not be opened: \(Self.describe(firstError))"
+        } else {
+            errorMessage = nil
+            statusMessage = "Copied \(Self.itemCount(copied))."
+        }
+    }
+
+    /// Joins the text of the given text items (in the given order, one per line) and copies it as plain text.
+    /// Items that are not text are ignored.
+    func copyCombinedText(of entries: [ClipboardHistoryEntry]) async {
+        let textEntries = entries.filter { $0.kind == .text }
+        guard !textEntries.isEmpty else {
+            errorMessage = "None of the selected items contain text."
+            return
+        }
+        var parts: [String] = []
+        var firstError: (any Error)?
+        for entry in textEntries {
+            do {
+                parts.append(try await loadText(entry))
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        guard !parts.isEmpty else {
+            errorMessage = "The text could not be copied: \(Self.describe(firstError))"
+            return
+        }
+        do {
+            let item = NSPasteboardItem()
+            guard item.setString(parts.joined(separator: "\n"), forType: .string) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try write([item])
+        } catch {
+            errorMessage = "The text could not be copied: \(error.localizedDescription)"
+            return
+        }
+        if parts.count < textEntries.count {
+            errorMessage = "Copied text from \(parts.count) of \(textEntries.count) items. The others could not be opened: \(Self.describe(firstError))"
+        } else {
+            errorMessage = nil
+            statusMessage = "Copied text from \(Self.itemCount(parts.count))."
+        }
+    }
+
+    /// Rebuilds the pasteboard items of a saved entry with every representation that was kept.
+    private func pasteboardItems(for entry: ClipboardHistoryEntry) async throws -> [NSPasteboardItem] {
+        let payload = try await loadPayload(entry)
+        guard !payload.items.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return try payload.items.map { saved in
+            let item = NSPasteboardItem()
+            for (type, data) in saved.representations {
+                guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+            }
+            return item
+        }
+    }
+
+    /// Replaces the clipboard contents. The new change count is remembered even if writing fails part-way,
+    /// so the app's own write is never recorded as a new history item.
+    private func write(_ items: [NSPasteboardItem]) throws {
+        defer { lastChangeCount = pasteboard.changeCount }
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects(items) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    private static func itemCount(_ count: Int) -> String {
+        count == 1 ? "1 item" : "\(count) items"
+    }
+
+    private static func describe(_ error: (any Error)?) -> String {
+        error?.localizedDescription ?? "Unknown error."
+    }
+
+    // MARK: - Previews
 
     func image(for entry: ClipboardHistoryEntry) async -> NSImage? {
         do {
@@ -290,17 +387,23 @@ final class ClipboardHistoryService {
 
     func text(for entry: ClipboardHistoryEntry) async -> String? {
         do {
-            let payload = try await loadPayload(entry)
-            guard let data = payload.items.first?.representations[NSPasteboard.PasteboardType.string.rawValue],
-                  let text = String(data: data, encoding: .utf8) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            return text
+            return try await loadText(entry)
         } catch {
             errorMessage = "Clipboard text could not be opened: \(error.localizedDescription)"
             return nil
         }
     }
+
+    private func loadText(_ entry: ClipboardHistoryEntry) async throws -> String {
+        let payload = try await loadPayload(entry)
+        guard let data = payload.items.first?.representations[NSPasteboard.PasteboardType.string.rawValue],
+              let text = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return text
+    }
+
+    // MARK: - Deleting
 
     func delete(_ entry: ClipboardHistoryEntry) {
         generation += 1
@@ -313,6 +416,40 @@ final class ClipboardHistoryService {
             statusMessage = "Clipboard item deleted."
         } catch {
             errorMessage = "Clipboard item could not be deleted: \(error.localizedDescription)"
+        }
+    }
+
+    /// Deletes the saved copies of several items. IDs that are not in the history are ignored.
+    /// Items whose file cannot be removed stay in the history and are counted in the error message.
+    func delete(_ ids: Set<UUID>) {
+        let targets = entries.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        generation += 1
+        var failed: Set<UUID> = []
+        var firstError: (any Error)?
+        for entry in targets {
+            do {
+                let url = fileURL(for: entry)
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            } catch {
+                failed.insert(entry.id)
+                firstError = firstError ?? error
+            }
+        }
+        entries.removeAll { ids.contains($0.id) && !failed.contains($0.id) }
+        let deleted = targets.count - failed.count
+        do {
+            try saveIndex()
+            if failed.isEmpty {
+                errorMessage = nil
+                statusMessage = "Deleted \(Self.itemCount(deleted))."
+            } else if deleted == 0 {
+                errorMessage = "\(targets.count == 1 ? "The clipboard item" : "The \(targets.count) clipboard items") could not be deleted: \(Self.describe(firstError))"
+            } else {
+                errorMessage = "Deleted \(deleted) of \(targets.count) items. \(Self.itemCount(failed.count)) could not be deleted: \(Self.describe(firstError))"
+            }
+        } catch {
+            errorMessage = "Clipboard history could not be updated: \(error.localizedDescription)"
         }
     }
 

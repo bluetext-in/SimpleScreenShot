@@ -25,6 +25,7 @@ struct IntegrationChecks {
                                         screenSize: .zero, imageSize: CGSize(width: 200, height: 160)) == nil else {
             fatalError("Invalid selection geometry was not rejected")
         }
+        try checkStitchedDisplays()
         let width = 80, height = 60
         let pixels = (0..<(width * height)).flatMap { pixel -> [UInt8] in
             let white = (pixel % width + pixel / width) % 2 == 0
@@ -582,6 +583,78 @@ struct IntegrationChecks {
               UpdateChecker.release(fromTagPage: URL(string: "https://evil.example/releases/tag/v9.0")!) == nil else {
             fatalError("Release tag page parsing is wrong")
         }
-        print("PASS: region overlay, Retina geometry, redaction, crop, undo/redo, export, screenshot and clipboard history, shortcuts")
+        print("PASS: region overlay, Retina geometry, multi-display stitching, redaction, crop, undo/redo, export, screenshot and clipboard history, shortcuts")
+    }
+
+    /// "All Displays" capture: layout keeps the real arrangement, Retina stays sharp, no seams,
+    /// gaps stay transparent, oversized desktops are scaled down. Needs no real display.
+    @MainActor static func checkStitchedDisplays() throws {
+        // Built-in Retina display, and a 1x external display to its right that sits 200 pt lower.
+        let builtIn = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let external = CGRect(x: 1512, y: -200, width: 2560, height: 1440)
+        guard let layout = CaptureGeometry.stitchedLayout(frames: [builtIn, external], scale: 2),
+              layout.canvasSize == CGSize(width: 8144, height: 2880),
+              layout.rects == [CGRect(x: 0, y: 400, width: 3024, height: 1964),
+                               CGRect(x: 3024, y: 0, width: 5120, height: 2880)] else {
+            fatalError("Side-by-side display layout is wrong")
+        }
+        // Fractional sizes and scales must not leave a seam between neighbouring displays.
+        guard let fractional = CaptureGeometry.stitchedLayout(
+            frames: [CGRect(x: 0, y: 0, width: 1000.5, height: 800), CGRect(x: 1000.5, y: 0, width: 1000, height: 800)],
+            scale: 1.5), fractional.rects[0].maxX == fractional.rects[1].minX,
+              fractional.rects[1].maxX == fractional.canvasSize.width else {
+            fatalError("Stitched displays leave a seam")
+        }
+        // Very wide desktops are scaled down to the maximum image size.
+        guard let huge = CaptureGeometry.stitchedLayout(
+            frames: (0..<3).map { CGRect(x: CGFloat($0) * 6016, y: 0, width: 6016, height: 3384) }, scale: 2),
+              huge.canvasSize.width == CaptureGeometry.maxStitchedDimension,
+              huge.canvasSize.height < huge.canvasSize.width else {
+            fatalError("Oversized desktops were not scaled down")
+        }
+        guard CaptureGeometry.stitchedLayout(frames: [], scale: 2) == nil,
+              CaptureGeometry.stitchedLayout(frames: [builtIn], scale: 0) == nil,
+              CaptureGeometry.stitchedLayout(frames: [CGRect(x: 0, y: 0, width: 0, height: 10)], scale: 1) == nil else {
+            fatalError("Invalid display layouts were not rejected")
+        }
+
+        // Pixels: a red display stacked above a wider blue one (AppKit y grows upwards).
+        func solid(_ rgba: [UInt8], width: Int, height: Int) -> CGImage {
+            let data = Data((0..<(width * height)).flatMap { _ in rgba })
+            return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                           provider: CGDataProvider(data: data as CFData)!, decode: nil,
+                           shouldInterpolate: false, intent: .defaultIntent)!
+        }
+        func pixel(_ image: CGImage, x: Int, yFromTop: Int) -> [UInt8] {
+            var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            buffer.withUnsafeMutableBytes { raw in
+                let context = CGContext(data: raw.baseAddress, width: image.width, height: image.height,
+                                        bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            }
+            let offset = (yFromTop * image.width + x) * 4
+            return Array(buffer[offset..<offset + 4])
+        }
+        let bottom = CGRect(x: 0, y: 0, width: 40, height: 20)
+        let top = CGRect(x: 0, y: 20, width: 20, height: 10)
+        guard let stacked = CaptureGeometry.stitchedLayout(frames: [bottom, top], scale: 1),
+              let combined = CaptureGeometry.stitch([solid([0, 0, 255, 255], width: 40, height: 20),
+                                                     solid([255, 0, 0, 255], width: 20, height: 10)],
+                                                    layout: stacked),
+              combined.width == 40, combined.height == 30 else {
+            fatalError("Stacked displays could not be stitched")
+        }
+        guard pixel(combined, x: 5, yFromTop: 5) == [255, 0, 0, 255],     // upper display at the top
+              pixel(combined, x: 5, yFromTop: 25) == [0, 0, 255, 255],    // lower display at the bottom
+              pixel(combined, x: 35, yFromTop: 5)[3] == 0 else {          // gap beside the upper display
+            fatalError("Stitched display pixels are in the wrong place")
+        }
+        guard CaptureGeometry.stitch([combined], layout: stacked) == nil else {
+            fatalError("Image and layout counts must match")
+        }
     }
 }

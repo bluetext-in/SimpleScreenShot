@@ -3,13 +3,15 @@ import Carbon
 import Observation
 
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case region, fullScreen, window, fullScreenToClipboard, clipboardHistory
+    // Raw values are stored in preferences ("shortcut.<rawValue>"); never rename them.
+    case region, fullScreen, allDisplays, window, fullScreenToClipboard, clipboardHistory
     var id: String { rawValue }
     var title: String {
         switch self {
         case .region: "Capture Region"
         case .fullScreen: "Capture Full Screen"
-        case .window: "Capture Selected Window"
+        case .allDisplays: "Capture All Displays"
+        case .window: "Capture Front Window"
         case .fullScreenToClipboard: "Full Screen to Clipboard"
         case .clipboardHistory: "Open Clipboard History"
         }
@@ -21,6 +23,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .window: 3
         case .fullScreenToClipboard: 4
         case .clipboardHistory: 5
+        case .allDisplays: 6
         }
     }
 }

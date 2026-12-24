@@ -24,6 +24,18 @@ struct CaptureScreenToClipboardIntent: AppIntent {
     }
 }
 
+struct CaptureAllDisplaysIntent: AppIntent {
+    static let title: LocalizedStringResource = "Capture All Displays"
+    static let description = IntentDescription("Open SimpleScreenShot and capture every connected display in one image.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppState.shared.requestIntentAction(.allDisplays)
+        return .result()
+    }
+}
+
 struct SimpleScreenShotShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -31,6 +43,12 @@ struct SimpleScreenShotShortcuts: AppShortcutsProvider {
             phrases: ["Capture a region with \(.applicationName)"],
             shortTitle: "Capture Region",
             systemImageName: "viewfinder"
+        )
+        AppShortcut(
+            intent: CaptureAllDisplaysIntent(),
+            phrases: ["Capture all displays with \(.applicationName)"],
+            shortTitle: "Capture All Displays",
+            systemImageName: "display.2"
         )
         AppShortcut(
             intent: CaptureScreenToClipboardIntent(),

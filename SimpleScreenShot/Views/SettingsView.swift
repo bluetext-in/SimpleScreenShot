@@ -30,6 +30,11 @@ struct SettingsView: View {
     @State private var saveFolderName = SaveLocationService.folderName
     @State private var folderError: String?
     @State private var privacyError: String?
+    /// Problems opening a website or email link (Privacy › Links and the Support tab).
+    @State private var linkError: String?
+    #if !APPSTORE
+    @State private var upiCopied = false
+    #endif
 
     var body: some View {
         TabView {
@@ -57,9 +62,11 @@ struct SettingsView: View {
                     Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
                     Picker("Default capture mode", selection: $defaultCaptureMode) {
                         Text("Region").tag("region")
+                        Text("Window").tag("window")
                         Text("Full Screen").tag("fullScreen")
-                        Text("Selected Window").tag("window")
+                        Text("All Displays").tag("allDisplays")
                     }
+                    note("Highlighted in the main window, where Return starts it. With a single display, All Displays works like Full Screen.")
                     if let loginError { errorText(loginError) }
                 }
                 #if !APPSTORE
@@ -225,7 +232,7 @@ struct SettingsView: View {
                     #if APPSTORE
                     note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app has no network access: nothing is uploaded and no data is collected.")
                     #else
-                    note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network request is the optional update check, which asks GitHub (api.github.com) for the latest release version; GitHub sees your IP address like any web request. Turn it off in General.")
+                    note("Screenshots are processed locally. Screenshot and optional clipboard history are stored in Application Support. Clipboard history may contain sensitive content. The app never uploads screenshots or clipboard content. Its only network requests are the optional update check: about once a day it asks GitHub (api.github.com, or the github.com releases page if that fails) for the latest version number, and while GitHub can't be reached it tries again every hour. GitHub sees your IP address like any web request. Turn it off in General.")
                     #endif
                 }
                 Section("Links") {
@@ -238,6 +245,7 @@ struct SettingsView: View {
                     LabeledContent("Support") {
                         Button("admin@bluetext.in") { openPublishingURL("mailto:admin@bluetext.in") }
                     }
+                    if let linkError { errorText(linkError) }
                 }
             }
 
@@ -262,11 +270,11 @@ struct SettingsView: View {
                             Button("Copy") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString("Bluetext.in@UPI", forType: .string)
-                                privacyError = "UPI ID copied: Bluetext.in@UPI"
+                                upiCopied = true
                             }
                         }
                     }
-                    if let privacyError { note(privacyError) }
+                    if upiCopied { note("UPI ID copied: Bluetext.in@UPI") }
                 } header: {
                     Label("Support BlueTEXT", systemImage: "heart.fill")
                         .font(.headline)
@@ -280,6 +288,7 @@ struct SettingsView: View {
                     LabeledContent("Email") {
                         Button("codeon@bluetext.in") { openPublishingURL("mailto:codeon@bluetext.in") }
                     }
+                    if let linkError { errorText(linkError) }
                 }
             }
         }
@@ -328,11 +337,9 @@ struct SettingsView: View {
 
     private func openPublishingURL(_ string: String) {
         guard let url = URL(string: string) else {
-            privacyError = "This publishing link could not be opened."
+            linkError = "This link could not be opened."
             return
         }
-        if !NSWorkspace.shared.open(url) {
-            privacyError = "Could not open that publishing link."
-        }
+        linkError = NSWorkspace.shared.open(url) ? nil : "Could not open that link. Check that a browser or mail app is set up."
     }
 }

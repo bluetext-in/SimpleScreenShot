@@ -10,6 +10,12 @@ enum PermissionManager {
         CGPreflightScreenCaptureAccess()
     }
 
+    /// Whether the app has asked before. macOS shows its prompt only the first time, so after that the
+    /// switch has to be turned on in System Settings.
+    static var hasRequestedPermission: Bool {
+        UserDefaults.standard.bool(forKey: requestedKey)
+    }
+
     /// Shows the system permission prompt only if it has never been shown before.
     /// Returns `true` if permission is already granted.
     @discardableResult

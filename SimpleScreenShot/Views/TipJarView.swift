@@ -19,16 +19,10 @@ struct TipJarView: View {
                     Text(tips.loadFailed ? "Tips are not available right now." : "")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    HStack {
-                        ForEach(tips.products) { product in
-                            Button {
-                                Task { await tips.tip(product) }
-                            } label: {
-                                Text("\(product.displayName) \(product.displayPrice)")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .disabled(tips.isPurchasing)
-                        }
+                    // Side by side when there is room (Settings), stacked in the narrow capture panel.
+                    ViewThatFits(in: .horizontal) {
+                        HStack { tipButtons }
+                        VStack { tipButtons }
                     }
                 }
                 if let message = tips.message {
@@ -43,6 +37,20 @@ struct TipJarView: View {
                 .foregroundStyle(.pink)
         }
         .task { await tips.loadProducts() }
+    }
+
+    private var tipButtons: some View {
+        ForEach(tips.products) { product in
+            Button {
+                Task { await tips.tip(product) }
+            } label: {
+                Text("\(product.displayName) \(product.displayPrice)")
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity)
+            }
+            .disabled(tips.isPurchasing)
+        }
     }
 }
 #endif

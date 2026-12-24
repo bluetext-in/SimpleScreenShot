@@ -28,8 +28,9 @@ enum VersionComparison {
 }
 
 /// Checks GitHub for a newer release. Notify-only: nothing is downloaded or installed.
-/// The only data sent is an ordinary HTTPS request to api.github.com; no screenshots,
-/// clipboard content or identifiers are included.
+/// The only data sent is an ordinary HTTPS request to api.github.com (falling back to the
+/// github.com releases page if that fails); no screenshots, clipboard content or identifiers
+/// are included.
 @Observable
 final class UpdateChecker {
     static let defaultsKey = "checkForUpdates"
