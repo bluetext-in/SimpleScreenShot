@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The WinUI 3 app. Builds on Windows only (Visual Studio 2022/2026 with the "WinUI application
+    development" workload, or the .NET 10 SDK).
+
+    Direct download (default): unpackaged and self-contained, nothing else to install.
+      dotnet publish -c Release -r win-x64 -p:Platform=x64
+    Microsoft Store: an MSIX package (see windows/README.md):
+      msbuild /restore -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=MSIX -p:StoreBuild=true
+              -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>SimpleScreenShot</RootNamespace>
+    <AssemblyName>SimpleScreenShot</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <!-- The direct download carries the Windows App SDK runtime with it, so users install nothing else. -->
+    <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'None'">true</WindowsAppSDKSelfContained>
+    <SelfContained Condition="'$(WindowsPackageType)' == 'None'">true</SelfContained>
+    <!-- The Microsoft Store build leaves out the update check, donation links and the "Advertise here" ad. -->
+    <DefineConstants Condition="'$(StoreBuild)' == 'true'">$(DefineConstants);STORE</DefineConstants>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**\*.png;Assets\**\*.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Floating versions pick the newest 1.x release, so the two stay compatible with each other. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.*" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SimpleScreenShot.Core\SimpleScreenShot.Core.csproj" />
+    <ProjectReference Include="..\SimpleScreenShot.Platform\SimpleScreenShot.Platform.csproj" />
+  </ItemGroup>
+
+  <!-- Single-project MSIX: lets Visual Studio deploy and package the app. -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+</Project>

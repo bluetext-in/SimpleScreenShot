@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Plain .NET with no Windows APIs and no NuGet packages: geometry, image processing, the annotation
+    model, settings, history and update logic. It builds and its tests run on macOS and Linux too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SimpleScreenShot.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

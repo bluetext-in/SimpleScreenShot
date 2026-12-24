@@ -1,0 +1,111 @@
+# Builds SimpleScreenShot for Windows on GitHub's Windows machines.
+#  - Every push to main or worktree-windows-app (when windows/ changes) and every pull request: runs the
+#    core checks and builds the app; the installer, portable zip and MSIX are kept as workflow artifacts.
+#  - When a GitHub release is published: does the same with the release's version number and attaches
+#    the installer and the portable zip to that release.
+# Run it by hand from the Actions tab too ("Run workflow").
+name: Windows
+
+on:
+  push:
+    branches: [main, worktree-windows-app]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Work out the version
+        id: version
+        run: |
+          if ('${{ github.event_name }}' -eq 'release') {
+            $version = '${{ github.event.release.tag_name }}'.TrimStart('v', 'V')
+          } else {
+            $version = ([xml](Get-Content windows/Directory.Build.props)).Project.PropertyGroup.Version
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "The version '$version' must look like 1.2.3 (tag v1.2.3)." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $version"
+
+      - name: Core checks
+        if: matrix.arch == 'x64'
+        run: dotnet run --project windows/tests/SimpleScreenShot.Core.Tests -c Release
+
+      - name: Build the app (self-contained, for direct download)
+        run: >
+          dotnet publish windows/src/SimpleScreenShot.App/SimpleScreenShot.App.csproj
+          -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }}
+          -p:Version=${{ steps.version.outputs.version }}
+          -o windows/out/${{ matrix.arch }}
+
+      - name: Portable zip
+        run: |
+          New-Item -ItemType Directory -Force windows/dist | Out-Null
+          Compress-Archive -Path "windows/out/${{ matrix.arch }}/*" -DestinationPath "windows/dist/SimpleScreenShot-${{ steps.version.outputs.version }}-Windows-${{ matrix.arch }}-Portable.zip"
+
+      - name: Installer (Inno Setup)
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" "/DArch=${{ matrix.arch }}" "/DSourceDir=..\out\${{ matrix.arch }}" "/DOutputDir=..\dist" windows\installer\SimpleScreenShot.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)." }
+
+      - uses: microsoft/setup-msbuild@v2
+
+      # The Microsoft Store package. Kept separate and allowed to fail while the Store setup is new, so it
+      # never blocks the installer. Upload the .msixupload file in Partner Center.
+      - name: MSIX package (Microsoft Store)
+        continue-on-error: true
+        run: |
+          $manifest = 'windows/src/SimpleScreenShot.App/Package.appxmanifest'
+          (Get-Content $manifest -Raw) -replace 'Version="\d+\.\d+\.\d+\.\d+"', 'Version="${{ steps.version.outputs.version }}.0"' | Set-Content $manifest -Encoding utf8
+          msbuild windows/src/SimpleScreenShot.App/SimpleScreenShot.App.csproj /restore /m `
+            /p:Configuration=Release /p:Platform=${{ matrix.arch }} /p:RuntimeIdentifier=win-${{ matrix.arch }} `
+            /p:WindowsPackageType=MSIX /p:WindowsAppSDKSelfContained=false /p:SelfContained=false /p:StoreBuild=true `
+            /p:Version=${{ steps.version.outputs.version }} `
+            /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=false /p:AppxBundle=Never `
+            /p:UapAppxPackageBuildMode=StoreUpload "/p:AppxPackageDir=$PWD/windows/dist/msix/"
+          if ($LASTEXITCODE -ne 0) { throw "MSIX packaging failed ($LASTEXITCODE)." }
+
+      - name: Keep the files (Actions → this run → Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleScreenShot-Windows-${{ matrix.arch }}
+          path: windows/dist/
+          if-no-files-found: error
+
+      - name: Attach to the GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem windows/dist -File | Where-Object { $_.Extension -in '.exe', '.zip' } | ForEach-Object { $_.FullName }
+          gh release upload '${{ github.event.release.tag_name }}' $files --clobber --repo '${{ github.repository }}'
