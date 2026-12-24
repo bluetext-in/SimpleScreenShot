@@ -4,12 +4,15 @@ import SwiftUI
 
 struct AnnotationCanvas: NSViewRepresentable {
     let document: AnnotationDocument
+    /// See `AnnotationCanvasView.viewport`.
+    var viewport: CGRect?
     var onConfirm: (() -> Void)?
     var onCancel: (() -> Void)?
     var onCopy: (() -> Void)?
 
     func makeNSView(context: Context) -> AnnotationCanvasView {
-        AnnotationCanvasView(document: document, onConfirm: onConfirm, onCancel: onCancel, onCopy: onCopy)
+        AnnotationCanvasView(document: document, viewport: viewport,
+                             onConfirm: onConfirm, onCancel: onCancel, onCopy: onCopy)
     }
 
     func updateNSView(_ view: AnnotationCanvasView, context: Context) {
@@ -26,6 +29,10 @@ struct AnnotationCanvas: NSViewRepresentable {
 @MainActor
 final class AnnotationCanvasView: NSView {
     private let document: AnnotationDocument
+    /// When set, the canvas shows exactly this part of the image (image pixels, top-left origin) and fills
+    /// its bounds with it, with no fitting, zoom or pan. Region selections that span displays use one canvas
+    /// per display, each showing its own part; drags that leave a canvas carry on into the image beyond it.
+    private let viewport: CGRect?
     private let onConfirm: (() -> Void)?
     private let onCancel: (() -> Void)?
     private let onCopy: (() -> Void)?
@@ -36,9 +43,10 @@ final class AnnotationCanvasView: NSView {
     private var resizing = false
     private var cropSelection: CGRect?
 
-    init(document: AnnotationDocument, onConfirm: (() -> Void)? = nil,
+    init(document: AnnotationDocument, viewport: CGRect? = nil, onConfirm: (() -> Void)? = nil,
          onCancel: (() -> Void)? = nil, onCopy: (() -> Void)? = nil) {
         self.document = document
+        self.viewport = viewport.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
         self.onConfirm = onConfirm
         self.onCancel = onCancel
         self.onCopy = onCopy
@@ -69,6 +77,13 @@ final class AnnotationCanvasView: NSView {
     }
 
     private var imageRect: CGRect {
+        if let viewport {
+            // Where the crop would be drawn so that `viewport` lands exactly on the bounds.
+            let sx = bounds.width / viewport.width, sy = bounds.height / viewport.height
+            let crop = document.cropRect
+            return CGRect(x: (crop.minX - viewport.minX) * sx, y: (crop.minY - viewport.minY) * sy,
+                          width: crop.width * sx, height: crop.height * sy)
+        }
         let size = document.cropRect.size
         let scale = min(bounds.width / size.width, bounds.height / size.height) * document.zoom
         let fitted = CGSize(width: size.width * scale, height: size.height * scale)
@@ -91,8 +106,8 @@ final class AnnotationCanvasView: NSView {
     private var annotationScale: CGFloat {
         let size = document.cropRect.size
         guard bounds.width > 0, bounds.height > 0, size.width > 0, size.height > 0 else { return 1 }
-        // View points per image pixel when the image fits the canvas (zoom 1).
-        let fit = min(bounds.width / size.width, bounds.height / size.height)
+        // View points per image pixel when the image fits the canvas (zoom 1), or as fixed by the viewport.
+        let fit = viewport.map { bounds.width / $0.width } ?? min(bounds.width / size.width, bounds.height / size.height)
         let backing = window?.backingScaleFactor ?? 2
         let scale = 1 / (fit * backing)
         return scale.isFinite ? max(1, scale) : 1
@@ -141,7 +156,8 @@ final class AnnotationCanvasView: NSView {
                         y: rect.height / document.cropRect.height)
         context.translateBy(x: -document.cropRect.minX, y: -document.cropRect.minY)
         do {
-            try AnnotationRenderer.draw(document, skippingEffectID: didDrag ? activeID : nil,
+            // Also skip an effect that another canvas of the same document is dragging right now.
+            try AnnotationRenderer.draw(document, skippingEffectID: didDrag ? activeID : document.draggedAnnotationID,
                                         baseImage: displayImage(forViewScale: rect.width / document.cropRect.width))
         } catch {
             NSColor.systemRed.setFill()
@@ -246,6 +262,7 @@ final class AnnotationCanvasView: NSView {
         guard let activeID,
               let index = document.annotations.firstIndex(where: { $0.id == activeID }) else { return }
         didDrag = true
+        document.draggedAnnotationID = activeID
         var annotations = document.annotations
         if document.tool == .select, let original = initial.first(where: { $0.id == activeID }) {
             if resizing {
@@ -309,13 +326,14 @@ final class AnnotationCanvasView: NSView {
             document.preview(initial)
         }
         self.activeID = nil
+        document.draggedAnnotationID = nil
         start = nil
         didDrag = false
         needsDisplay = true
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard document.zoom > 1 else { return }
+        guard viewport == nil, document.zoom > 1 else { return }
         let rect = imageRect
         let maxX = max(0, (rect.width - bounds.width) / 2)
         let maxY = max(0, (rect.height - bounds.height) / 2)

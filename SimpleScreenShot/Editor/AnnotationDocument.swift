@@ -113,6 +113,9 @@ final class AnnotationDocument: Identifiable {
     /// The Screenshot History entry this image came from or was stored as, if any. Lets the editor say
     /// truthfully whether closing it loses only the annotations or the screenshot itself.
     @ObservationIgnored var historyEntryID: UUID?
+    /// The blur or pixelation being dragged on a canvas right now, so other canvases showing this document
+    /// (one per display for a region that spans displays) draw its outline instead of recomputing it.
+    @ObservationIgnored var draggedAnnotationID: UUID?
     @ObservationIgnored private var effectCache: [UUID: (CGRect, CGImage)] = [:]
     @ObservationIgnored private let imageContext = CIContext(options: nil)
     private var undoStack: [EditingState] = []

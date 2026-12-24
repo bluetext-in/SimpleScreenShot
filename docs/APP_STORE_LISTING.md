@@ -79,7 +79,7 @@ First App Store release (with text recognition and a color picker): region, wind
 - Capture all displays at once, in one image laid out like your real arrangement, or pick the displays you want. New Capture All Displays shortcut and Shortcuts action.
 - A cleaner main window: capture tiles (press Return for your default), a panel that scrolls in small windows, and a larger preview with Edit, Copy and Save.
 - The window shortcut now captures the front window of the app you are using.
-- Region selection appears instantly, works on every connected display, and can stretch across displays into one image.
+- Region selection appears instantly, works on every connected display, and can stretch across displays into one image, with the annotation tools available across all of them.
 - On full-screen and all-displays captures, arrows, shapes, text, blur and pixelation are now drawn at a clearly visible size, and editing these large images is smoother.
 - Screenshot History: select several screenshots to copy, save to a folder, show in Finder or delete them.
 - Clipboard History: select several items to copy them back together, copy their combined text, or delete them.

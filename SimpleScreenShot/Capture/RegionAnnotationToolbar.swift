@@ -2,9 +2,6 @@ import SwiftUI
 
 struct RegionAnnotationToolbar: View {
     @Bindable var document: AnnotationDocument
-    /// False when the selection spans displays: drawing happens in one display's overlay, so those
-    /// selections are annotated in the editor after capturing.
-    var allowsAnnotation = true
     let beginEditing: () -> Void
     let copy: () -> Void
     let capture: () -> Void
@@ -19,27 +16,7 @@ struct RegionAnnotationToolbar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if allowsAnnotation {
-                annotationTools
-            } else {
-                HStack(spacing: 8) {
-                    Label("This selection spans displays. Capture it to annotate it in the editor.",
-                          systemImage: "display.2")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button {
-                        showText.toggle()
-                        textPanelChanged(showText)
-                        if showText { Task { await recognize() } }
-                    } label: {
-                        ToolIconLabel(symbol: "text.viewfinder", caption: "OCR", selected: showText)
-                    }
-                    .buttonStyle(.plain)
-                    .help("OCR: read the text in the selected area so you can copy it")
-                    .accessibilityLabel("Text recognition")
-                }
-            }
+            annotationTools
             bottomRow
             if showText { textPanel }
         }

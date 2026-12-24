@@ -593,8 +593,8 @@ struct IntegrationChecks {
 
     /// Region selection across displays: one selection can cross from one display onto another, waits
     /// for the display images when finished early, and is cut from both and stitched in place. The
-    /// toolbar sits on the display under the bottom-right corner, without in-place annotation tools,
-    /// which stay available for a selection on one display. Needs no real display.
+    /// toolbar sits on the display under the bottom-right corner, and annotating in place puts a canvas
+    /// on each display, each showing its own part, so a shape can be drawn across them. Needs no real display.
     @MainActor static func checkSpanningSelection() throws {
         func solid(_ width: Int, _ height: Int, white: Bool) -> CGImage {
             guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -641,8 +641,7 @@ struct IntegrationChecks {
             fatalError("Spanning selection parts are misplaced")
         }
 
-        // With the images there, releasing the mouse shows the toolbar on the right display, without the
-        // in-place annotation tools.
+        // With the images there, releasing the mouse shows the toolbar on the right display.
         let second = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
         let secondLeft = second.makeView(for: left)
         let secondRight = second.makeView(for: right)
@@ -655,17 +654,69 @@ struct IntegrationChecks {
             view.subviews.compactMap { $0 as? NSHostingView<RegionAnnotationToolbar> }.first
         }
         guard toolbar(in: secondLeft) == nil, let spanning = toolbar(in: secondRight),
-              !spanning.rootView.allowsAnnotation,
               second.document?.screenshot.image.width == 180 else {
             fatalError("Spanning selection toolbar is wrong")
         }
-        // A new selection (started outside the old one) on one display keeps the annotation tools.
-        second.mouseDown(at: CGPoint(x: 160, y: 75), clickCount: 1)
-        second.mouseDragged(to: CGPoint(x: 190, y: 95))
-        second.mouseUp()
-        guard second.rect == CGRect(x: 160, y: 75, width: 30, height: 20),
-              let single = toolbar(in: secondRight), single.rootView.allowsAnnotation, toolbar(in: secondLeft) == nil,
-              second.document?.screenshot.image.width == 60 else {
+        // Annotating in place: one canvas per display, each covering its part of the selection.
+        spanning.rootView.beginEditing()
+        func canvasHost(in view: NSView) -> NSHostingView<AnnotationCanvas>? {
+            view.subviews.compactMap { $0 as? NSHostingView<AnnotationCanvas> }.first
+        }
+        guard let leftHost = canvasHost(in: secondLeft), let rightHost = canvasHost(in: secondRight),
+              leftHost.frame == CGRect(x: 60, y: 10, width: 40, height: 40),
+              rightHost.frame == CGRect(x: 0, y: 30, width: 50, height: 40),
+              second.isEditing else {
+            fatalError("Spanning selection canvases are wrong")
+        }
+        func findCanvas(_ view: NSView) -> AnnotationCanvasView? {
+            if let canvas = view as? AnnotationCanvasView { return canvas }
+            return view.subviews.lazy.compactMap { findCanvas($0) }.first
+        }
+        leftHost.layoutSubtreeIfNeeded()
+        rightHost.layoutSubtreeIfNeeded()
+        guard let leftCanvas = findCanvas(leftHost), let rightCanvas = findCanvas(rightHost),
+              let editing = second.document else { fatalError("Spanning selection canvases missing") }
+        // A rectangle from the left display's part (10, 10 pt into it) to the right display's part
+        // (20, 30 pt into it): one drag on the left canvas that ends over the right one.
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        let holder = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        window.contentView = holder
+        leftCanvas.removeFromSuperview()
+        leftCanvas.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
+        holder.addSubview(leftCanvas)
+        func leftEvent(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat) -> NSEvent {
+            guard let event = NSEvent.mouseEvent(with: type, location: leftCanvas.convert(CGPoint(x: x, y: y), to: nil),
+                                                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 3, clickCount: 1, pressure: 1) else {
+                fatalError("Could not create canvas event")
+            }
+            return event
+        }
+        editing.tool = .rectangle
+        leftCanvas.mouseDown(with: leftEvent(.leftMouseDown, x: 10, y: 10))
+        leftCanvas.mouseDragged(with: leftEvent(.leftMouseDragged, x: 40 + 20, y: 30))
+        leftCanvas.mouseUp(with: leftEvent(.leftMouseUp, x: 40 + 20, y: 30))
+        // In the 180 × 80 px image: the left part is x 0–80, the right part x 80–180 (2 px per point).
+        guard let box = editing.annotations.first, box.tool == .rectangle,
+              abs(box.bounds.minX - 20) < 0.5, abs(box.bounds.minY - 20) < 0.5,
+              abs(box.bounds.maxX - 120) < 0.5, abs(box.bounds.maxY - 60) < 0.5 else {
+            fatalError("A shape could not be drawn across displays: \(editing.annotations.map(\.bounds))")
+        }
+        _ = rightCanvas
+        second.cancel()
+        // A selection on one display gets its toolbar on that display.
+        let third = RegionSelectionSession(displays: [left, right], copyToClipboard: { _ in }, completion: { _ in })
+        let thirdLeft = third.makeView(for: left)
+        let thirdRight = third.makeView(for: right)
+        third.deliver(solid(200, 160, white: false), for: left.id)
+        third.deliver(solid(200, 160, white: true), for: right.id)
+        third.mouseDown(at: CGPoint(x: 160, y: 75), clickCount: 1)
+        third.mouseDragged(to: CGPoint(x: 190, y: 95))
+        third.mouseUp()
+        guard third.rect == CGRect(x: 160, y: 75, width: 30, height: 20),
+              toolbar(in: thirdRight) != nil, toolbar(in: thirdLeft) == nil,
+              third.document?.screenshot.image.width == 60 else {
             fatalError("Single-display selection toolbar is wrong")
         }
         _ = rightView

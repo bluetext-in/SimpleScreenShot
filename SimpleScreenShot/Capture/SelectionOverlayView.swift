@@ -6,6 +6,7 @@ import SwiftUI
 /// which is kept in global AppKit coordinates (points, bottom-left origin) so it can cross displays,
 /// like ⇧⌘4. The overlay appears before the displays are captured; their images arrive a moment later
 /// (`deliver`), and the selection is cut out of them, stitched into one image when it spans displays.
+/// Annotating in place works across displays too: each display gets a canvas for its part of the image.
 @MainActor
 final class RegionSelectionSession {
     struct Display {
@@ -32,7 +33,10 @@ final class RegionSelectionSession {
     private var startRect: CGRect = .zero
     private(set) var document: AnnotationDocument?
     private var toolbar: NSHostingView<RegionAnnotationToolbar>?
-    private var canvas: NSHostingView<AnnotationCanvas>?
+    /// One canvas per display under the selection while annotating in place.
+    private var canvases: [NSHostingView<AnnotationCanvas>] = []
+    /// Where each display's part of the selection is in `document`'s image.
+    private var documentPieces: [Piece] = []
     /// Waiting for display images before showing the toolbar or finishing.
     private var wantsToolbar = false
     private var wantsCompletion = false
@@ -41,6 +45,14 @@ final class RegionSelectionSession {
 
     private enum Drag {
         case new, move, resize(Int)
+    }
+
+    /// One display's part of the selection: its frame (global coordinates) and where it sits in the
+    /// selection image (pixels, top-left origin).
+    private struct Piece {
+        let display: Display
+        let frame: CGRect
+        let imageRect: CGRect
     }
 
     init(displays: [Display], editingStarted: @escaping () -> Void = {},
@@ -73,7 +85,7 @@ final class RegionSelectionSession {
 
     func image(for displayID: CGDirectDisplayID) -> CGImage? { images[displayID] }
 
-    var isEditing: Bool { canvas != nil }
+    var isEditing: Bool { !canvases.isEmpty }
 
     // MARK: - Coordinates
 
@@ -104,8 +116,7 @@ final class RegionSelectionSession {
         displays.first { $0.frame.contains(point) }
     }
 
-    /// The display that holds the whole selection, if any. Annotating in place needs one, because the
-    /// drawing canvas lives in a single overlay window.
+    /// The display that holds the whole selection, if any.
     private var singleDisplay: Display? {
         guard !rect.isEmpty else { return nil }
         return displays.first { $0.frame.contains(rect) }
@@ -247,8 +258,11 @@ final class RegionSelectionSession {
 
     /// The selected area cut from the display images; several displays are stitched in their real
     /// arrangement, with transparent gaps where no display is. Nil while images are missing.
-    func selectionImage() -> CGImage? {
-        var pieces: [(frame: CGRect, image: CGImage)] = []
+    func selectionImage() -> CGImage? { selectionCut()?.image }
+
+    /// The selection image, and where each display's part of it is.
+    private func selectionCut() -> (image: CGImage, pieces: [Piece])? {
+        var parts: [(display: Display, frame: CGRect, image: CGImage)] = []
         for display in displays {
             let part = rect.intersection(display.frame)
             guard !part.isNull, part.width > 0, part.height > 0 else { continue }
@@ -257,13 +271,23 @@ final class RegionSelectionSession {
                       selection: localRect(part, in: display), screenSize: display.frame.size,
                       imageSize: CGSize(width: image.width, height: image.height)),
                   let cropped = image.cropping(to: pixels) else { return nil }
-            pieces.append((part, cropped))
+            parts.append((display, part, cropped))
         }
-        guard let first = pieces.first else { return nil }
-        if pieces.count == 1 { return first.image }
-        let scale = pieces.map { CGFloat($0.image.width) / $0.frame.width }.max() ?? 2
-        guard let layout = CaptureGeometry.stitchedLayout(frames: pieces.map(\.frame), scale: scale) else { return nil }
-        return CaptureGeometry.stitch(pieces.map(\.image), layout: layout)
+        guard let first = parts.first else { return nil }
+        if parts.count == 1 {
+            let size = CGRect(x: 0, y: 0, width: first.image.width, height: first.image.height)
+            return (first.image, [Piece(display: first.display, frame: first.frame, imageRect: size)])
+        }
+        let scale = parts.map { CGFloat($0.image.width) / $0.frame.width }.max() ?? 2
+        guard let layout = CaptureGeometry.stitchedLayout(frames: parts.map(\.frame), scale: scale),
+              let image = CaptureGeometry.stitch(parts.map(\.image), layout: layout) else { return nil }
+        // The layout's rects have a bottom-left origin; annotations use a top-left one.
+        let pieces = zip(parts, layout.rects).map { part, rect in
+            Piece(display: part.display, frame: part.frame,
+                  imageRect: CGRect(x: rect.minX, y: layout.canvasSize.height - rect.maxY,
+                                    width: rect.width, height: rect.height))
+        }
+        return (image, pieces)
     }
 
     /// The size the captured image will have, for the label.
@@ -320,18 +344,18 @@ final class RegionSelectionSession {
         }
         guard hasImagesForSelection else { return }
         wantsToolbar = false
-        guard let image = selectionImage() else {
+        guard let cut = selectionCut() else {
             message = "The selection could not be prepared. Please try again."
             NSSound.beep()
             invalidate()
             return
         }
-        let screenshot = CapturedScreenshot(image: image, source: "Selected Region", capturedAt: Date())
+        let screenshot = CapturedScreenshot(image: cut.image, source: "Selected Region", capturedAt: Date())
         let document = AnnotationDocument(screenshot: screenshot)
         self.document = document
+        documentPieces = cut.pieces
         let toolbar = NSHostingView(rootView: RegionAnnotationToolbar(
             document: document,
-            allowsAnnotation: singleDisplay != nil,
             beginEditing: { [weak self] in self?.beginEditing() },
             copy: { [weak self] in self?.copySelection() },
             capture: { [weak self] in self?.complete() },
@@ -362,18 +386,28 @@ final class RegionSelectionSession {
     }
 
     private func beginEditing() {
-        guard canvas == nil, let document, let toolbar, let display = singleDisplay,
-              let host = view(for: display.id), toolbar.superview === host else { return }
+        guard canvases.isEmpty, let document, let toolbar, !documentPieces.isEmpty else { return }
         editingStarted()
-        let canvas = NSHostingView(rootView: AnnotationCanvas(
-            document: document,
-            onConfirm: { [weak self] in self?.complete() },
-            onCancel: { [weak self] in self?.cancel() },
-            onCopy: { [weak self] in self?.copySelection() }
-        ))
-        canvas.frame = localRect(rect, in: display)
-        host.addSubview(canvas, positioned: .below, relativeTo: toolbar)
-        self.canvas = canvas
+        let spansDisplays = documentPieces.count > 1
+        for piece in documentPieces {
+            guard let host = view(for: piece.display.id) else { continue }
+            // On one display the canvas fits the image as before; across displays each canvas shows
+            // exactly its display's part, so the parts line up with the screens and with each other.
+            let canvas = NSHostingView(rootView: AnnotationCanvas(
+                document: document,
+                viewport: spansDisplays ? piece.imageRect : nil,
+                onConfirm: { [weak self] in self?.complete() },
+                onCancel: { [weak self] in self?.cancel() },
+                onCopy: { [weak self] in self?.copySelection() }
+            ))
+            canvas.frame = localRect(piece.frame, in: piece.display)
+            if toolbar.superview === host {
+                host.addSubview(canvas, positioned: .below, relativeTo: toolbar)
+            } else {
+                host.addSubview(canvas)
+            }
+            canvases.append(canvas)
+        }
         invalidate()
     }
 
@@ -381,6 +415,7 @@ final class RegionSelectionSession {
         toolbar?.removeFromSuperview()
         toolbar = nil
         document = nil
+        documentPieces = []
         wantsToolbar = false
     }
 

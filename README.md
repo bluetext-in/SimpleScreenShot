@@ -42,7 +42,7 @@ A fast, native macOS screenshot app in the spirit of Lightshot. Capture a region
 3. Use the toolbar next to the selection to annotate, or press **Return** to capture right away.
 4. Press **⌘C** or click **Copy** to put the selection, with its annotations, on the clipboard; the selection stays open. Click **Capture** or press **Return** to finish: by default the editor opens, where **Save** (⌘S) writes a file (change this in **Settings → Capture → After capture**). **Esc** or **Cancel** closes the selection without capturing.
 
-The overlay appears at once on every display, and the screen freezes a moment later, so the image shows the moment you started. A region can stretch from one display onto others, like ⇧⌘4; it is captured as one image laid out like your displays. To annotate in place, keep the region on one display; a region that spans displays is annotated in the editor after you capture it.
+The overlay appears at once on every display, and the screen freezes a moment later, so the image shows the moment you started. A region can stretch from one display onto others, like ⇧⌘4; it is captured as one image laid out like your displays. The annotation tools work across displays too: an arrow or a box can run from one display onto the next.
 
 ### Capture all displays
 
