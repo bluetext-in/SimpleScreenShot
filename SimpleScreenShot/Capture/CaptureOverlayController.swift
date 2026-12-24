@@ -55,8 +55,10 @@ final class CaptureOverlayController {
             self.session = session
             // This app's windows are left out of the images. Hide them while selecting, so the live screen
             // under the overlay already looks like the image that freezes in a moment later.
+            // Only real titled windows (main, History, Settings…): never the menu bar icon's window, menus
+            // or popovers, which must stay as they are.
             hiddenWindows = NSApp.windows
-                .filter { $0.isVisible && $0.alphaValue > 0 && $0.level == .normal }
+                .filter { $0.isVisible && $0.alphaValue > 0 && $0.level == .normal && $0.styleMask.contains(.titled) }
                 .map { ($0, $0.alphaValue) }
             hiddenWindows.forEach { $0.window.alphaValue = 0 }
             for display in displays {
