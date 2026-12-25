@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Win32 interop (screen capture, clipboard, tray icon, global hotkeys, foreground window tracking,
+    launch at login). Plain P/Invoke with no NuGet packages, so it also compiles on macOS; it only runs on
+    Windows.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SimpleScreenShot.Platform</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SimpleScreenShot.Core\SimpleScreenShot.Core.csproj" />
+  </ItemGroup>
+</Project>
