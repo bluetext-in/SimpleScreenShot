@@ -399,6 +399,22 @@ Test("Region selection: new, move within the desktop, resize by handles", () =>
     Check.False(sel.HasSelection);
 });
 
+Test("Escape during a drag restores the previous selection", () =>
+{
+    var sel = new RegionSelection(new SizeI(1920, 1080), [new RectI(0, 0, 1920, 1080)]);
+    sel.Select(new RectD(10, 10, 100, 100));
+    sel.Begin(new PointD(500, 500), 1); // a new selection elsewhere
+    sel.Drag(new PointD(700, 700));
+    Check.True(sel.IsDragging);
+    sel.CancelDrag();
+    Check.False(sel.IsDragging);
+    Check.Equal(new RectD(10, 10, 100, 100), sel.Rect);
+    sel.Begin(new PointD(50, 50), 1); // move
+    sel.Drag(new PointD(80, 80));
+    sel.CancelDrag();
+    Check.Equal(new RectD(10, 10, 100, 100), sel.Rect);
+});
+
 Test("Region nudging stays on its display", () =>
 {
     var sel = new RegionSelection(new SizeI(3840, 1080), [new RectI(0, 0, 1920, 1080), new RectI(1920, 0, 1920, 1080)]);
@@ -483,6 +499,11 @@ Test("Settings round trip, damaged file and normalization", () =>
     var reset = store.Load();
     Check.True(store.LoadProblem is not null);
     Check.Equal(ImageFormat.Png, reset.ImageFormat);
+    File.WriteAllText(store.Path, "{\"RegionReturn\": 7, \"ImageFormat\": 1, \"DefaultCaptureMode\": -2}");
+    var numbers = store.Load();
+    Check.Equal(RegionReturnBehavior.Copy, numbers.RegionReturn);
+    Check.Equal(ImageFormat.Jpeg, numbers.ImageFormat);
+    Check.Equal(CaptureMode.Region, numbers.DefaultCaptureMode);
     File.WriteAllText(store.Path, "{\"Hotkeys\": {\"Region\": \"Alt+R\"}}");
     var partial = store.Load();
     Check.Equal("Alt+R", partial.Hotkeys[HotkeyAction.Region]);

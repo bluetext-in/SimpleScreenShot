@@ -19,15 +19,20 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x64;ARM64</Platforms>
+    <!-- WinUI apps need a real platform; plain "dotnet build" or "dotnet run" means x64. -->
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
-    <!-- The direct download carries the Windows App SDK runtime with it, so users install nothing else. -->
+    <!--
+      .NET is always bundled (the Microsoft Store has no framework package for .NET 10). The direct
+      download also carries the Windows App SDK runtime; the MSIX gets it from the Store as a dependency.
+    -->
+    <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'None'">true</WindowsAppSDKSelfContained>
-    <SelfContained Condition="'$(WindowsPackageType)' == 'None'">true</SelfContained>
     <!-- The Microsoft Store build leaves out the update check, donation links and the "Advertise here" ad. -->
     <DefineConstants Condition="'$(StoreBuild)' == 'true'">$(DefineConstants);STORE</DefineConstants>
     <Nullable>enable</Nullable>

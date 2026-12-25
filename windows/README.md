@@ -8,7 +8,7 @@ current Windows 11 apps) and **Win2D** for drawing. It ships as a normal install
 MSIX package for the Microsoft Store, which companies can also hand out through Intune Company Portal.
 
 > **Status: first version (MVP), not yet tried on a real Windows PC.** The core logic is tested
-> automatically (34 checks). The Windows parts were written on a Mac, where they can't be built, so the first
+> automatically (35 checks). The Windows parts were written on a Mac, where they can't be built, so the first
 > builds on GitHub or in Visual Studio may need small fixes. See [What was tested](#what-was-tested).
 
 ## Features
@@ -74,10 +74,10 @@ dotnet run --project tests/SimpleScreenShot.Core.Tests -c Release
 runs the core checks, and
 
 ```powershell
-dotnet run --project src/SimpleScreenShot.App -p:Platform=x64
+dotnet run --project src/SimpleScreenShot.App
 ```
 
-builds and starts the app (use `-p:Platform=ARM64` on an ARM PC). In Visual Studio, open
+builds and starts the app (it builds for x64; add `-p:Platform=ARM64` on an ARM PC). In Visual Studio, open
 `SimpleScreenShot.Windows.slnx`, choose **x64** and the **SimpleScreenShot (Unpackaged)** profile, and press F5.
 
 The folder you would ship (self-contained: users need nothing else installed):
@@ -144,6 +144,10 @@ releases don't bother Windows users.
 `windows/Directory.Build.props` holds the version used for ordinary (non-release) builds. Release builds take
 the version from the tag, which must look like `v1.2.3`.
 
+The Windows App SDK and Win2D packages are referenced as `1.*` (newest 1.x) so the very first build finds
+versions that work together. Once a build works, pin them in `SimpleScreenShot.App.csproj` to the versions
+that build used (shown in its restore log), so later builds and Store updates don't change underneath you.
+
 ## Microsoft Store and company portals
 
 ### Microsoft Store
@@ -168,11 +172,15 @@ package, so no certificate is needed, and Windows shows no SmartScreen warning f
 5. Ads: Microsoft Store policies allow in-app ads; keep them clearly labelled. Donation links and selling
    "Supporter" (ad removal) would need Store add-ons; the Store build simply has neither for now.
 
-To build the Store package yourself on Windows (with Visual Studio's MSBuild):
+To build the Store package yourself on Windows (if `dotnet build` can't package it, run the same command
+with `msbuild -restore` from a Visual Studio Developer PowerShell instead):
 
 ```powershell
-msbuild src/SimpleScreenShot.App/SimpleScreenShot.App.csproj /restore /p:Configuration=Release /p:Platform=x64 /p:WindowsPackageType=MSIX /p:WindowsAppSDKSelfContained=false /p:SelfContained=false /p:StoreBuild=true /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=StoreUpload
+dotnet build src/SimpleScreenShot.App -c Release -p:Platform=x64 -p:WindowsPackageType=MSIX -p:WindowsAppSDKSelfContained=false -p:StoreBuild=true -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:UapAppxPackageBuildMode=StoreUpload
 ```
+
+The package includes .NET itself (the Store has no shared .NET 10 package); the Windows App SDK runtime is
+installed by the Store as a dependency.
 
 ### Company Portal (Microsoft Intune)
 
@@ -237,7 +245,7 @@ windows/
 
 ## What was tested
 
-- **Tested (on macOS):** the core library builds without warnings and its 34 checks pass: PNG and clipboard
+- **Tested (on macOS):** the core library builds without warnings and its 35 checks pass: PNG and clipboard
   bitmap encoding, blur and pixelation, the icon, annotation drawing rules (arrow heads, highlighter), undo,
   redo and crop, select/move/resize/erase/text interactions, region selection (moving, resizing, nudging,
   spanning displays, toolbar and label placement), display layout, shortcuts parsing and validation, settings

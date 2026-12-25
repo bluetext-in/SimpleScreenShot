@@ -179,27 +179,29 @@ internal sealed class AppController
     /// <summary>Sets (or clears, with null) a shortcut. Returns why it can't be used, or null on success.</summary>
     public string? SetHotkey(HotkeyAction action, Hotkey? hotkey)
     {
+        string? problem = null;
         if (hotkey is { } value)
         {
-            if (value.Problem() is { } invalid) return invalid;
+            problem = value.Problem();
             foreach (var other in HotkeyActions.All)
             {
-                if (other != action && Settings.HotkeyFor(other) == value) return $"Already used for {other.Title()}.";
+                if (problem is null && other != action && Settings.HotkeyFor(other) == value) problem = $"Already used for {other.Title()}.";
             }
-            if (!Hotkeys.TryRegister(action, value, out var problem))
+            if (problem is null && !Hotkeys.TryRegister(action, value, out var registerProblem)) problem = registerProblem;
+            if (problem is null)
             {
-                ApplyHotkeys();
-                return problem;
+                Settings.Hotkeys[action] = value.ToString();
+                SaveSettings();
             }
-            Settings.Hotkeys[action] = value.ToString();
         }
         else
         {
             Settings.Hotkeys[action] = "";
+            SaveSettings();
         }
-        SaveSettings();
+        // Always re-register everything: recording a shortcut suspends them all.
         ApplyHotkeys();
-        return null;
+        return problem;
     }
 
     private void OnHotkey(HotkeyAction action)

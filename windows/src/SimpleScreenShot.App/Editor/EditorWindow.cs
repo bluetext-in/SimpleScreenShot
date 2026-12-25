@@ -69,7 +69,7 @@ internal sealed class EditorWindow : Window
         Grid.SetColumn(actions, 1);
         top.Children.Add(actions);
 
-        _canvas = new CanvasControl { ClearColor = Microsoft.UI.Colors.Transparent, IsTabStop = true };
+        _canvas = new CanvasControl { ClearColor = Microsoft.UI.Colors.Transparent, IsTabStop = true, UseSystemFocusVisuals = false };
         _canvas.CreateResources += OnCreateResources;
         _canvas.Draw += OnDraw;
         _canvas.PointerPressed += OnPointerPressed;
@@ -254,7 +254,8 @@ internal sealed class EditorWindow : Window
             if (e.Key == VirtualKey.Enter) { CommitTextEditor(); e.Handled = true; }
             else if (e.Key == VirtualKey.Escape) { CloseTextEditor(); e.Handled = true; }
         };
-        box.LostFocus += (_, _) => CommitTextEditor();
+        // LostFocus arrives late: by then this box may already be committed and a new one open.
+        box.LostFocus += (_, _) => { if (ReferenceEquals(_textEditor, box)) CommitTextEditor(); };
         _textEditor = box;
         _textTarget = (at, editing);
         var crop = _doc.CropRect;

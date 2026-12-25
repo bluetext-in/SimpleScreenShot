@@ -70,7 +70,7 @@ internal sealed class OverlayWindow : Window
         var hintMonitor = layout.ToImage(ScreenCapture.MonitorUnderCursor(layout).Bounds);
         _hintPoint = new PointD(hintMonitor.X + 24, hintMonitor.Y + 24);
 
-        _canvas = new CanvasControl { ClearColor = Microsoft.UI.Colors.Black, IsTabStop = true };
+        _canvas = new CanvasControl { ClearColor = Microsoft.UI.Colors.Black, IsTabStop = true, UseSystemFocusVisuals = false };
         _canvas.CreateResources += OnCreateResources;
         _canvas.Draw += OnDraw;
         _canvas.PointerPressed += OnPointerPressed;
@@ -244,7 +244,7 @@ internal sealed class OverlayWindow : Window
         _uncloaked = true;
         _safetyTimer?.Stop();
         // Activating may have moved or resized the window; put it back over every display first.
-        WindowTools.MakeOverlay(_hwnd, _layout.VirtualBounds);
+        WindowTools.PlaceOverlay(_hwnd, _layout.VirtualBounds);
         WindowTools.SetCloaked(_hwnd, false);
         WindowTools.BringToFront(_hwnd);
         _canvas.Focus(FocusState.Programmatic);
@@ -398,7 +398,8 @@ internal sealed class OverlayWindow : Window
             if (e.Key == VirtualKey.Enter) { CommitTextEditor(); e.Handled = true; }
             else if (e.Key == VirtualKey.Escape) { CloseTextEditor(); e.Handled = true; }
         };
-        box.LostFocus += (_, _) => CommitTextEditor();
+        // LostFocus arrives late: by then this box may already be committed and a new one open.
+        box.LostFocus += (_, _) => { if (ReferenceEquals(_textEditor, box)) CommitTextEditor(); };
         _textEditor = box;
         _textTarget = (at, editing);
         _chrome.Children.Add(box);
@@ -433,7 +434,16 @@ internal sealed class OverlayWindow : Window
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                if (_pointerDown) { _interaction.CancelDrag(); _pointerDown = false; _canvas.Invalidate(); }
+                if (_pointerDown)
+                {
+                    // Escape while dragging abandons the drag; Escape again closes the selection.
+                    if (_editing) _interaction.CancelDrag();
+                    else _selection.CancelDrag();
+                    _pointerDown = false;
+                    _canvas.ReleasePointerCaptures();
+                    LayoutChrome();
+                    _canvas.Invalidate();
+                }
                 else Cancel();
                 break;
             case VirtualKey.Enter:

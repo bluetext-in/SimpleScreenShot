@@ -59,14 +59,21 @@ public sealed class AppSettings
     /// <summary>Puts out-of-range values (from an edited or old file) back in range.</summary>
     public void Normalize()
     {
+        // Enums can arrive as out-of-range numbers from an edited file.
+        if (!Enum.IsDefined(DefaultCaptureMode)) DefaultCaptureMode = CaptureMode.Region;
+        if (!Enum.IsDefined(RegionReturn)) RegionReturn = RegionReturnBehavior.Copy;
+        if (!Enum.IsDefined(AfterCapture)) AfterCapture = AfterCaptureBehavior.Edit;
+        if (!Enum.IsDefined(ImageFormat)) ImageFormat = ImageFormat.Png;
+        if (!Enum.IsDefined(FilenameFormat)) FilenameFormat = FilenameFormat.Timestamp;
         AnnotationThickness = Clamp(AnnotationThickness, AnnotationDocument.MinThickness, AnnotationDocument.MaxThickness, 4);
         AnnotationFontSize = Clamp(AnnotationFontSize, AnnotationDocument.MinFontSize, AnnotationDocument.MaxFontSize, 28);
         JpegQuality = Clamp(JpegQuality, 0.1, 1, 0.9);
         HistoryLimit = Math.Clamp(HistoryLimit, 1, 1000);
         if (!ArgbColor.TryParseHex(AnnotationColor, out _)) AnnotationColor = ArgbColor.Red.ToHex();
         Hotkeys ??= HotkeyActions.Defaults();
+        foreach (var key in Hotkeys.Keys.Where(k => !Enum.IsDefined(k)).ToList()) Hotkeys.Remove(key);
         foreach (var action in HotkeyActions.All)
-            if (!Hotkeys.ContainsKey(action)) Hotkeys[action] = HotkeyActions.Defaults()[action];
+            if (!Hotkeys.ContainsKey(action) || Hotkeys[action] is null) Hotkeys[action] = HotkeyActions.Defaults()[action];
         if (SaveFolder is not null && string.IsNullOrWhiteSpace(SaveFolder)) SaveFolder = null;
     }
 

@@ -6,6 +6,7 @@ namespace SimpleScreenShot;
 public partial class App : Application
 {
     private SingleInstance? _instance;
+    private bool _started;
 
     public App()
     {
@@ -16,18 +17,8 @@ public partial class App : Application
             ErrorLog.Write(e.Exception);
             e.SetObserved();
         };
-        // A tray app keeps running when its windows close; Quit in the tray menu exits it. This property
-        // exists in Windows App SDK 1.5 and later; set it by name so the build doesn't depend on it.
-        try
-        {
-            var property = typeof(Application).GetProperty("DispatcherShutdownMode");
-            if (property is not null && property.CanWrite)
-                property.SetValue(this, Enum.Parse(property.PropertyType, "OnExplicitShutdown"));
-        }
-        catch (Exception ex)
-        {
-            ErrorLog.Write(ex);
-        }
+        // A tray app keeps running when its windows close; Quit in the tray menu exits it.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
     }
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
@@ -40,7 +31,18 @@ public partial class App : Application
             Exit();
             return;
         }
-        AppController.Start(StartedInBackground());
+        try
+        {
+            AppController.Start(StartedInBackground());
+            _started = true;
+        }
+        catch (Exception ex)
+        {
+            // Without a tray icon or window the app would be invisible yet block every later launch.
+            ErrorLog.Write(ex);
+            _instance.Dispose();
+            Exit();
+        }
     }
 
     /// <summary>True when Windows started the app at login (Run key argument or MSIX startup task).</summary>
@@ -61,8 +63,9 @@ public partial class App : Application
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         ErrorLog.Write(e.Exception);
-        // Keep the tray app alive; the error is logged for diagnosis.
-        e.Handled = true;
+        // Once running, keep the tray app alive; the error is logged for diagnosis. During startup, let it
+        // end so the next launch can try again.
+        e.Handled = _started;
     }
 }
 

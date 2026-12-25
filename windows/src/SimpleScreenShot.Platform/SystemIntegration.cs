@@ -73,17 +73,35 @@ public static class WindowTools
     /// </summary>
     public static void MakeOverlay(IntPtr hwnd, Core.RectI bounds)
     {
-        Native.SetWindowLongPtr(hwnd, Native.GWL_STYLE, new IntPtr(Native.WS_POPUP | Native.WS_CLIPCHILDREN | Native.WS_CLIPSIBLINGS));
-        Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST));
+        // Change only the frame-related bits: WinUI sets other styles (such as WS_EX_NOREDIRECTIONBITMAP
+        // for its composition surface) that must stay.
+        long style = (long)Native.GetWindowLongPtr(hwnd, Native.GWL_STYLE);
+        style &= ~(Native.WS_CAPTION | Native.WS_BORDER | Native.WS_DLGFRAME | Native.WS_SYSMENU | Native.WS_THICKFRAME |
+                   Native.WS_MINIMIZEBOX | Native.WS_MAXIMIZEBOX);
+        style |= Native.WS_POPUP | Native.WS_CLIPCHILDREN | Native.WS_CLIPSIBLINGS;
+        Native.SetWindowLongPtr(hwnd, Native.GWL_STYLE, new IntPtr(style));
+        long exStyle = (long)Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
+        exStyle &= ~(Native.WS_EX_APPWINDOW | Native.WS_EX_DLGMODALFRAME | Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE | Native.WS_EX_STATICEDGE);
+        exStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
+        Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(exStyle));
         int disabled = 1;
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_TRANSITIONS_FORCEDISABLED, ref disabled, sizeof(int));
         int corner = Native.DWMWCP_DONOTROUND;
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
-        // A window that spans displays with different scaling may be resized by Windows when it moves onto
-        // them (WM_DPICHANGED); set the position again until it sticks.
+        PlaceOverlay(hwnd, bounds, frameChanged: true);
+    }
+
+    /// <summary>
+    /// Moves the overlay over <paramref name="bounds"/> and keeps it on top. A window that spans displays
+    /// with different scaling may be resized by Windows when it moves onto them (WM_DPICHANGED), so the
+    /// position is set again until it sticks.
+    /// </summary>
+    public static void PlaceOverlay(IntPtr hwnd, Core.RectI bounds, bool frameChanged = false)
+    {
+        uint flags = Native.SWP_NOACTIVATE | (frameChanged ? Native.SWP_FRAMECHANGED : 0);
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, bounds.X, bounds.Y, bounds.Width, bounds.Height, Native.SWP_FRAMECHANGED | Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
             if (Native.GetWindowRect(hwnd, out var rect) && ScreenCapture.ToRect(rect) == bounds) break;
         }
     }

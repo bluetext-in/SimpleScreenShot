@@ -248,9 +248,11 @@ namespace Microsoft.UI.Xaml
     public delegate void UnhandledExceptionEventHandler(object sender, UnhandledExceptionEventArgs e);
     public sealed class WindowEventArgs { public bool Handled { get; set; } }
 
+    public enum DispatcherShutdownMode { OnLastWindowClose, OnExplicitShutdown }
     public class Application
     {
         public static Application Current => throw null!;
+        public DispatcherShutdownMode DispatcherShutdownMode { get; set; }
         public ResourceDictionary Resources { get; set; }
         public event UnhandledExceptionEventHandler? UnhandledException;
         public void Exit() { }
@@ -274,6 +276,7 @@ namespace Microsoft.UI.Xaml
         public bool Focus(FocusState value) => throw null!;
         public bool CapturePointer(Pointer value) => throw null!;
         public void ReleasePointerCapture(Pointer value) { }
+        public void ReleasePointerCaptures() { }
         public event PointerEventHandler? PointerPressed;
         public event PointerEventHandler? PointerMoved;
         public event PointerEventHandler? PointerReleased;
@@ -455,6 +458,7 @@ namespace Microsoft.UI.Xaml.Controls
         public FontFamily FontFamily { get; set; }
         public bool IsTabStop { get; set; }
         public bool IsEnabled { get; set; }
+        public bool UseSystemFocusVisuals { get; set; }
     }
     public class ContentControl : Control { public object Content { get; set; } }
     public class UserControl : Control { public UIElement Content { get; set; } }

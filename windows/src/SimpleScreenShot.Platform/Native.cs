@@ -110,6 +110,9 @@ internal static class Native
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const long WS_POPUP = 0x80000000L, WS_VISIBLE = 0x10000000L, WS_CLIPCHILDREN = 0x02000000L, WS_CLIPSIBLINGS = 0x04000000L;
     public const long WS_EX_TOOLWINDOW = 0x80L, WS_EX_TOPMOST = 0x8L, WS_EX_APPWINDOW = 0x40000L;
+    public const long WS_CAPTION = 0x00C00000L, WS_BORDER = 0x00800000L, WS_DLGFRAME = 0x00400000L, WS_SYSMENU = 0x00080000L;
+    public const long WS_THICKFRAME = 0x00040000L, WS_MINIMIZEBOX = 0x00020000L, WS_MAXIMIZEBOX = 0x00010000L;
+    public const long WS_EX_DLGMODALFRAME = 0x1L, WS_EX_WINDOWEDGE = 0x100L, WS_EX_CLIENTEDGE = 0x200L, WS_EX_STATICEDGE = 0x20000L;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public static readonly IntPtr HWND_MESSAGE = new(-3);

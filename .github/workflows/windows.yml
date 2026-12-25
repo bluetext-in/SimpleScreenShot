@@ -85,15 +85,25 @@ jobs:
       - name: MSIX package (Microsoft Store)
         continue-on-error: true
         run: |
-          $manifest = 'windows/src/SimpleScreenShot.App/Package.appxmanifest'
-          (Get-Content $manifest -Raw) -replace 'Version="\d+\.\d+\.\d+\.\d+"', 'Version="${{ steps.version.outputs.version }}.0"' | Set-Content $manifest -Encoding utf8
-          msbuild windows/src/SimpleScreenShot.App/SimpleScreenShot.App.csproj /restore /m `
-            /p:Configuration=Release /p:Platform=${{ matrix.arch }} /p:RuntimeIdentifier=win-${{ matrix.arch }} `
-            /p:WindowsPackageType=MSIX /p:WindowsAppSDKSelfContained=false /p:SelfContained=false /p:StoreBuild=true `
-            /p:Version=${{ steps.version.outputs.version }} `
-            /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=false /p:AppxBundle=Never `
-            /p:UapAppxPackageBuildMode=StoreUpload "/p:AppxPackageDir=$PWD/windows/dist/msix/"
-          if ($LASTEXITCODE -ne 0) { throw "MSIX packaging failed ($LASTEXITCODE)." }
+          # Stamp the release version into the package identity only (not the Windows MinVersion).
+          $manifest = (Resolve-Path 'windows/src/SimpleScreenShot.App/Package.appxmanifest').Path
+          [xml]$xml = Get-Content $manifest
+          $xml.Package.Identity.Version = '${{ steps.version.outputs.version }}.0'
+          $xml.Save($manifest)
+          $properties = @(
+            '-p:Configuration=Release', '-p:Platform=${{ matrix.arch }}', '-p:RuntimeIdentifier=win-${{ matrix.arch }}',
+            '-p:WindowsPackageType=MSIX', '-p:WindowsAppSDKSelfContained=false', '-p:StoreBuild=true',
+            '-p:Version=${{ steps.version.outputs.version }}',
+            '-p:GenerateAppxPackageOnBuild=true', '-p:AppxPackageSigningEnabled=false', '-p:AppxBundle=Never',
+            '-p:UapAppxPackageBuildMode=StoreUpload', "-p:AppxPackageDir=$PWD/windows/dist/msix/")
+          $project = 'windows/src/SimpleScreenShot.App/SimpleScreenShot.App.csproj'
+          # The .NET SDK first; if its MSBuild can't package MSIX, Visual Studio's MSBuild.
+          dotnet build $project @properties
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "dotnet build couldn't make the MSIX; trying Visual Studio's MSBuild."
+            msbuild $project -restore -m @properties
+            if ($LASTEXITCODE -ne 0) { throw "MSIX packaging failed ($LASTEXITCODE)." }
+          }
 
       - name: Keep the files (Actions → this run → Artifacts)
         uses: actions/upload-artifact@v4

@@ -170,7 +170,7 @@ internal static class Ui
     {
         var combo = new ComboBox { MinWidth = width };
         foreach (var item in items) combo.Items.Add(item);
-        combo.SelectedIndex = selected;
+        combo.SelectedIndex = Math.Clamp(selected, 0, Math.Max(0, combo.Items.Count - 1));
         combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) changed(combo.SelectedIndex); };
         return combo;
     }

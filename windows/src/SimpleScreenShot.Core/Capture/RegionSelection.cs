@@ -124,6 +124,15 @@ public sealed class RegionSelection
         _handle = -1;
     }
 
+    /// <summary>Abandons a drag in progress (Escape): the selection goes back to what it was before it.</summary>
+    public void CancelDrag()
+    {
+        if (_mode == DragMode.None) return;
+        Rect = _initial;
+        _mode = DragMode.None;
+        _handle = -1;
+    }
+
     /// <summary>Selects a rectangle directly (for example a whole display).</summary>
     public void Select(RectD rect) => Rect = ClampInto(rect, _area).Intersect(_area);
 
